@@ -496,8 +496,9 @@ def read_paths(service: str) -> tuple[str, ...]:
 
 # What one path segment may be made of: a session key, a proposal id, a
 # runbook name and an hr-handle all fit, and nothing with a slash or a question
-# mark does — so a placeholder cannot be walked out of.
-_SEGMENT = re.compile(r"[A-Za-z0-9_.:@-]+")
+# mark does — so a placeholder cannot be walked out of. Nor may it be dots
+# alone: `..` fits every character above, and is one step up.
+_SEGMENT = re.compile(r"(?!\.+$)[A-Za-z0-9_.:@-]+")
 
 
 def path_allowed(listed: tuple[str, ...], path: str) -> bool:
