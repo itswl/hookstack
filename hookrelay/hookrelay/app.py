@@ -23,7 +23,6 @@ import json
 import logging
 import mimetypes
 import os
-import re
 import tempfile
 import uuid
 from collections.abc import AsyncIterator
@@ -56,13 +55,42 @@ from hookrelay.topology import render as render_topology
 # unsigned door into looking like a signed one, so those are decided in the code
 # below and not filtered after a pattern has already matched.
 #
-# The key is all a pattern finds here, and it is anchored with nothing after
-# the colon. Everything past it is read with string methods: this text is no
-# longer only the operator's own file — a proposed change to the config goes
-# through it (`/config/proposals`) — and the patterns this replaced took time
-# quadratic in a run of blanks after `secret:`, which a caller could choose.
-_SECRET_KEY = re.compile(r"[ \t]*(?:-[ \t]+)?secret:")
-_BLOCK_SCALAR = re.compile(r"[|>][+-]?\d*[ \t]*(?:#.*)?")
+# No pattern is involved: the text is read with string methods. It is no longer
+# only the operator's own file — a proposed change to the config goes through
+# it (`/config/proposals`) — and the patterns this replaced took time quadratic
+# in a run of blanks after `secret:`, which a caller could choose.
+
+
+def _after_secret_key(bare: str) -> int:
+    """Where the `secret:` key of this line ends, or -1 when it has none.
+
+    The key sits after the indentation and, in a list, after the dash and the
+    blanks that follow it. `-secret:` is not a key: a dash with nothing after
+    it is part of a scalar.
+    """
+    rest = bare.lstrip(" \t")
+    if rest.startswith("-"):
+        item = rest[1:].lstrip(" \t")
+        if len(item) == len(rest) - 1:
+            return -1
+        rest = item
+    return len(bare) - len(rest) + len("secret:") if rest.startswith("secret:") else -1
+
+
+def _opens_block_scalar(value: str) -> bool:
+    """`|` or `>`, a chomping sign and indent digits in either order, then nothing or a comment.
+
+    Either order, because YAML takes both: `|2-` is the same header as `|-2`,
+    and read as an ordinary value its body would follow the masked line in
+    plain sight.
+    """
+    if value[:1] not in ("|", ">"):
+        return False
+    at = 1
+    while at < len(value) and (value[at] in "+-" or value[at].isdecimal()):
+        at += 1
+    tail = value[at:].lstrip(" \t")
+    return not tail or tail.startswith("#")
 
 
 def _redact_secrets(text: str) -> str:
@@ -84,15 +112,15 @@ def _redact_secrets(text: str) -> str:
     while index < len(lines):
         line = lines[index]
         bare = line.rstrip("\r\n")
-        key = _SECRET_KEY.match(bare)
+        end = _after_secret_key(bare)
         index += 1
-        if key is None:
+        if end < 0:
             out.append(line)
             continue
-        rest = bare[key.end() :]
+        rest = bare[end:]
         value = rest.strip(" \t")
         shown = bare[: len(bare) - len(rest.lstrip(" \t"))]  # the key and the blanks after it
-        if _BLOCK_SCALAR.fullmatch(rest.strip()):
+        if _opens_block_scalar(rest.strip()):
             out.append(f"{shown}<redacted>\n")
             key_indent = len(bare) - len(bare.lstrip(" \t"))
             # The body is indented deeper than the key. A blank line belongs to
