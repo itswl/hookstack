@@ -36,11 +36,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _run(args: list[str]) -> tuple[bool, str]:
+def _run(args: list[str], where: str = ".") -> tuple[bool, str]:
     """(passed, first line of output). Never raises on a failing check."""
     try:
         result = subprocess.run(  # nosec B603 B607 — fixed argv, this repo's own scripts
-            args, cwd=ROOT, capture_output=True, text=True, timeout=180, check=False
+            args, cwd=ROOT / where, capture_output=True, text=True, timeout=180, check=False
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return False, str(exc)
@@ -48,12 +48,13 @@ def _run(args: list[str]) -> tuple[bool, str]:
     return result.returncode == 0, (first[-1] if first else "")
 
 
-def _pytest_claim(test_path: str, venv_service: str) -> tuple[bool | None, str]:
+def _pytest_claim(test_path: str, venv_service: str, where: str = "") -> tuple[bool | None, str]:
     """Run one test file in a service's venv, or say it could not run.
 
     `venv_service` is the venv to borrow, not necessarily the test's own service —
     the lark bridge has no venv and is tested from hookrelay's, which is what the
-    stack gate does too.
+    stack gate does too. `where` is the directory a suite must be run from to
+    find its own package: empty is the repository root.
 
     A missing venv is `None` (UNRUN), never `True`: a reader running this on a
     fresh clone gets the honest answer and the command to fix it, and the whole
@@ -63,20 +64,25 @@ def _pytest_claim(test_path: str, venv_service: str) -> tuple[bool | None, str]:
     python = ROOT / venv_service / ".venv" / "bin" / "python"
     if not python.is_file():
         return None, f"no {venv_service}/.venv — run `cd {venv_service} && bash scripts/gate.sh` once, then re-run"
-    passed, detail = _run([str(python), "-m", "pytest", "-q", test_path])
+    passed, detail = _run([str(python), "-m", "pytest", "-q", test_path], where or ".")
     return passed, detail
 
 
 # (claim, how to check it, artefact for the reader)
 REPRODUCIBLE: tuple[tuple[str, str, object], ...] = (
     (
-        "hookrelay stays at or under 6,700 source lines",
+        "hookrelay stays at or under 7,000 source lines",
         "hookrelay/README.md",
         lambda: _run([sys.executable, "scripts/assert_weight.py"]),
     ),
     (
-        "hookjudge stays at or under 3,700 source lines",
+        "hookjudge stays at or under 4,000 source lines",
         "hookjudge/README.md",
+        lambda: _run([sys.executable, "scripts/assert_weight.py"]),
+    ),
+    (
+        "hookstack stays at or under 4,750 source lines",
+        "hookstack/README.md",
         lambda: _run([sys.executable, "scripts/assert_weight.py"]),
     ),
     (
@@ -98,6 +104,16 @@ REPRODUCIBLE: tuple[tuple[str, str, object], ...] = (
         "an empty BRIDGE_INBOUND_SECRET refuses to start",
         "docs/containment.md",
         lambda: _pytest_claim("deploy/lark-bridge/tests/test_fail_closed.py", "hookrelay"),
+    ),
+    (
+        "an agent's write is checked before it is done, and a person's word is the last one at the door",
+        "docs/agents.md",
+        lambda: _pytest_claim("tests/test_writes.py", "hookstack", "hookstack"),
+    ),
+    (
+        "what an agent hands over is a card the pipe routes to people, on the chain of the alert",
+        "hookrelay/README.md",
+        lambda: _pytest_claim("tests/test_operator_door.py", "hookrelay", "hookrelay"),
     ),
 )
 

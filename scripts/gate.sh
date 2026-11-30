@@ -18,7 +18,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 COMPONENTS=("$@")
-[ ${#COMPONENTS[@]} -gt 0 ] || COMPONENTS=(hookrelay hookjudge hookprobe)
+[ ${#COMPONENTS[@]} -gt 0 ] || COMPONENTS=(hookrelay hookjudge hookprobe hookstack)
 
 for c in "${COMPONENTS[@]}"; do
   [ -f "$c/scripts/gate.sh" ] || { echo "unknown component: $c"; exit 2; }
@@ -104,7 +104,7 @@ python3 scripts/reproduce_claims.py
 # service because the composes are, and because the same mistake landed in two
 # services on one afternoon.
 python3 scripts/assert_knobs_are_reachable.py
-# Three services build one image tag, and the tag is whichever build ran last.
+# Four services build one image tag, and the tag is whichever build ran last.
 # probe-watch's build passed no kubectl version, so from 2026-09-29 the work
 # image had no kubectl and two nodes measured nothing on their cluster side for
 # ten days while every gate was green.
@@ -212,9 +212,10 @@ build_and_drop() {
   fi
 }
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  echo "docker build (hookrelay, hookjudge)"
+  echo "docker build (hookrelay, hookjudge, hookstack)"
   build_and_drop ./hookrelay
   build_and_drop ./hookjudge
+  build_and_drop ./hookstack
   echo "images build: OK"
 else
   echo "docker not available — image builds skipped (CI still runs them)"

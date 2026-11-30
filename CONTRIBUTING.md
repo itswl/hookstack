@@ -16,7 +16,7 @@ hookstack/
 ├── docker-compose.quickstart.yml   published images, no checkout, no build
 ├── docker-compose.yml        the same demo built from source (what the gate tests)
 ├── deploy/                   real deployments, real credentials — see docs/deployments.md
-│   ├── docker-compose.yml    the three services together
+│   ├── docker-compose.yml    the four services together
 │   ├── *.shadow.yml + shadow.yaml   alerts: platform -> three judges -> card
 │   └── *.work.yml   + work.yaml     work signals: timer -> watcher -> two chats
 ├── STACK.md
@@ -35,13 +35,20 @@ hookstack/
 │   ├── tests/  scripts/  deploy/
 │   ├── Dockerfile  pyproject.toml  requirements.txt
 │   └── README.md
+├── hookstack/               the operator's door: an agent on the controls, on a leash
+│   ├── hookstack/           package — the command line (cli.py) needs only the standard library
+│   ├── tests/  scripts/  docs/
+│   ├── Dockerfile  pyproject.toml  requirements.txt
+│   └── README.md
 └── .github/workflows/       ci.yml (pipe) · ci-hookjudge.yml (brain) · ci-hookprobe.yml (investigator)
+                            ci-hookstack.yml (the door) · ci-stack.yml (the demo stack)
 ```
 
 Every service also deploys the same way: `<service>/deploy/docker-compose.yml`
-runs it standalone, `deploy/docker-compose.yml` at the root runs the three
+runs it standalone, `deploy/docker-compose.yml` at the root runs the four
 together with real credentials, and the root `docker-compose.yml` stays the
-zero-credential demo. The two named deployments beside it — `shadow` and
+zero-credential demo. (The operator's door has no standalone file: it is only
+useful beside the services whose doors it holds.) The two named deployments beside it — `shadow` and
 `work` — are the same services wired into different graphs, and the pair is
 worth reading as a unit: [docs/deployments.md](docs/deployments.md). All are run from the repo root with
 `docker compose --env-file .env -f <file> up -d --build`; the two
@@ -62,9 +69,10 @@ bash scripts/gate.sh
 cd hookrelay && bash scripts/gate.sh
 cd hookjudge && bash scripts/gate.sh
 cd hookprobe && bash scripts/gate.sh
+cd hookstack && bash scripts/gate.sh
 ```
 
-Neither gate can see the stack, so there is a third check that can:
+No component's gate can see the stack, so there is one more check that can:
 
 ```bash
 bash scripts/stack-smoke.sh
@@ -76,16 +84,17 @@ one design language, and that every decision record under
 there is worth reading before proposing something — several obvious ideas have
 already been tried and removed.
 
-Four workflows, and between them nothing at the root is uncovered:
+Five workflows, and between them nothing at the root is uncovered:
 `ci` (pipe) · `ci-hookjudge` (brain) · `ci-hookprobe` (investigator) ·
-`ci-stack` (the demo pair together, plus the docs and the compose files).
+`ci-hookstack` (the operator's door) · `ci-stack` (the demo stack together,
+plus the docs and the compose files).
 
 ## Evidence and releases
 
 - [docs/evidence.md](docs/evidence.md) and `scripts/reproduce_claims.py`: every
   headline number, split into one this repository can reproduce (the script runs
   it) and one measured on the retired deployments and named as such.
-- [docs/releasing.md](docs/releasing.md): a release is one tag and four
+- [docs/releasing.md](docs/releasing.md): a release is one tag and five
   digest-pinned images, and the notes are the decision records between two tags.
 
 ## The one rule that is not about layout

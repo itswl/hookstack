@@ -759,7 +759,7 @@
 
       <h2 id="help-read">这个页面怎么读</h2>
       <h3>告警</h3>
-      <p>顶部一句话告诉你现在有没有事要你处理，旁边是过去 24 小时的活动。下面每一行是一条告警，连同它引出的所有后续：判定、卡片、调查报告、有人按的按钮、恢复和修复结论。左边的标签说它现在的状态：</p>
+      <p>顶部一句话告诉你现在有没有事要你处理，旁边是过去 24 小时的活动。下面每一行是一条告警，连同它引出的所有后续：判定、卡片、调查报告、谁回应了它（人在卡片上按，或代理经操作门按）、恢复和修复结论。左边的标签说它现在的状态：</p>
       <table>
         <tr><th>标签</th><th>意思</th><th>要你做什么</th></tr>
         <tr><td><span class="pill warn">待处理</span></td><td>卡片提了问，还没人按</td><td>去飞书里按，或者点开看看</td></tr>
@@ -767,9 +767,9 @@
         <tr><td><span class="pill ok">已恢复 · 修复已生效</span></td><td>告警条件结束了，或者批准的修复起作用了</td><td>不用管</td></tr>
         <tr><td><span class="pill bad">投递失败 · 修复未生效</span></td><td>有渠道没收到，或者修复后条件又出现了</td><td>需要看一下</td></tr>
         <tr><td><span class="pill">已通知</span></td><td>该发的都发了，没有需要你回应的</td><td>不用管</td></tr>
-        <tr><td><span class="pill">已标记有用</span></td><td>有人按过卡片上的按钮，标签就是按的那一个，比如已批准、已追问</td><td>不用管</td></tr>
+        <tr><td><span class="pill">已标记有用</span></td><td>有人回应过：人在卡片上按了按钮，或代理经操作门按了。行里写着是谁，标签就是按的那一个，比如已批准、已追问</td><td>不用管</td></tr>
       </table>
-      <p>每行右下角的小圆点是七个阶段：收到、判定、通知、调查、人工、恢复、修复。实心的是发生过的，黄色是在等人，绿色是好结果，红色是坏结果，空心的是没发生。没有部署判官的环境不显示"判定"。心跳、重复、静默期内这类安静事件默认不显示，勾选"显示安静事件"就能看到。</p>
+      <p>每行右下角的小圆点是七个阶段：收到、判定、通知、调查、回应、恢复、修复。实心的是发生过的，黄色是在等人，绿色是好结果，红色是坏结果，空心的是没发生。没有部署判官的环境不显示"判定"。心跳、重复、静默期内这类安静事件默认不显示，勾选"显示安静事件"就能看到。</p>
       <p>点任意一行，右侧会滑出这条告警的完整经过：每个阶段发生了什么、调查报告全文、改动 diff、受阻项和建议步骤，还有每一次投递、原始内容和审计记录。按 Esc 或点空白处关闭，浏览器的后退键也能关。</p>
       <h3>流水</h3>
       <p>按事件原样记账的查账视图：每条事件逐道闸门的决策过程、投到了哪里、回来了什么。排查"为什么这条没发出去"时用它。</p>
@@ -827,7 +827,7 @@
 
       <h2>Reading this page</h2>
       <h3>Alerts</h3>
-      <p>The sentence at the top says whether anything needs you, beside a day of activity. Each row below is one alert and everything that followed it: the verdict, the cards, the investigation, the buttons a person pressed, the recovery and the verdict on a fix. The label on the left is where it stands now:</p>
+      <p>The sentence at the top says whether anything needs you, beside a day of activity. Each row below is one alert and everything that followed it: the verdict, the cards, the investigation, who answered it (a person from a card, or an agent through the operator’s door), the recovery and the verdict on a fix. The label on the left is where it stands now:</p>
       <table>
         <tr><th>Label</th><th>Means</th><th>What to do</th></tr>
         <tr><td><span class="pill warn">Needs you</span></td><td>a card asked something and nobody pressed</td><td>press it in the chat, or open the alert</td></tr>
@@ -835,9 +835,9 @@
         <tr><td><span class="pill ok">Resolved · Fix held</span></td><td>the condition ended, or the approved fix worked</td><td>nothing</td></tr>
         <tr><td><span class="pill bad">Delivery failed · Fix did not hold</span></td><td>a channel did not receive it, or the condition came back after the fix</td><td>take a look</td></tr>
         <tr><td><span class="pill">Notified</span></td><td>everything that should go out went out, nothing asks for you</td><td>nothing</td></tr>
-        <tr><td><span class="pill">Ruled useful</span></td><td>somebody pressed a button on the card; the label names which one, such as Approved or Asked why</td><td>nothing</td></tr>
+        <tr><td><span class="pill">Ruled useful</span></td><td>somebody answered: a person pressed a button on the card, or an agent pressed through the operator’s door. The line says who; the label names the button, such as Approved or Asked why</td><td>nothing</td></tr>
       </table>
-      <p>The small dots are seven stages: received, judged, notified, investigated, person, condition, fix. Filled means it happened, amber waits on a person, green is a good outcome, red a bad one, hollow did not happen. A deployment without a judge does not show the judged stage. Quiet events — ticks, repeats, anything inside a silence — are hidden unless you tick “Show quiet events”.</p>
+      <p>The small dots are seven stages: received, judged, notified, investigated, answered, condition, fix. Filled means it happened, amber waits on a person, green is a good outcome, red a bad one, hollow did not happen. A deployment without a judge does not show the judged stage. Quiet events — ticks, repeats, anything inside a silence — are hidden unless you tick “Show quiet events”.</p>
       <p>Click any row and its whole story slides in from the right: what each stage did, the full report, the change as a diff, what blocked a step and what was proposed, every delivery, the raw bytes and the audit record. Esc, a click outside or the browser's back button closes it.</p>
       <h3>Ledger</h3>
       <p>The forensic view: every event as recorded, its decision gate by gate, where it went and what came back. The place to answer “why did this one not go out”.</p>
@@ -1041,6 +1041,10 @@
   "press.approve": "Approved",
   "press.silence": "Silenced",
   "press.handoff": "Handed off",
+  "press.reject": "Rejected",
+  "press.retry": "Retried",
+  "press.rule_condition": "Ruled the condition",
+  "press.label": "Labelled",
   "press.pressed": "Pressed",
   "line.waiting": "The card asked: {asked} · sent {when} to {where}",
   "line.inflight": "Handed to {to} · nothing back yet",
@@ -1083,7 +1087,7 @@
   "stage.judged": "Judged",
   "stage.notified": "Notified",
   "stage.investigated": "Investigated",
-  "stage.person": "Person",
+  "stage.person": "Answer",
   "stage.condition": "Condition",
   "stage.fix": "Fix",
   "brief.quiet": "ignored",
@@ -1209,7 +1213,7 @@
   "ledger.deliveries": "Deliveries",
   "ledger.came_back.one": "What came back (1)",
   "ledger.came_back.other": "What came back ({n})",
-  "ledger.person": "What a person did",
+  "ledger.person": "What was pressed, and by whom",
   "ledger.nothing_back": "Nothing has come back for this one",
   "ledger.empty": "No events yet",
   "ledger.no_steps": "No steps recorded",
@@ -1481,6 +1485,10 @@
   "press.approve": "已批准",
   "press.silence": "已静默",
   "press.handoff": "已交给执行",
+  "press.reject": "已拒绝",
+  "press.retry": "已重试",
+  "press.rule_condition": "已裁定条件",
+  "press.label": "已标注",
   "press.pressed": "已按键",
   "line.waiting": "卡片在问：{asked} · {when} 发到 {where}",
   "line.inflight": "已交给 {to} · 还没有回音",
@@ -1523,7 +1531,7 @@
   "stage.judged": "判定",
   "stage.notified": "通知",
   "stage.investigated": "调查",
-  "stage.person": "人工",
+  "stage.person": "回应",
   "stage.condition": "恢复",
   "stage.fix": "修复",
   "brief.quiet": "已忽略",
@@ -1649,7 +1657,7 @@
   "ledger.deliveries": "投递",
   "ledger.came_back.one": "回流（1）",
   "ledger.came_back.other": "回流（{n}）",
-  "ledger.person": "人的操作",
+  "ledger.person": "谁按了什么",
   "ledger.nothing_back": "还没有任何回流",
   "ledger.empty": "还没有事件",
   "ledger.no_steps": "没有记录决策步骤",
@@ -2162,7 +2170,10 @@
   var STAGES = ["received", "judged", "notified", "investigated", "person", "condition", "fix"];
   var QUIET_KINDS = { tick: 1, note: 1, brief: 1, report: 1 };
   var STATUS_CLS = { waiting: "warn", inflight: "info", approved: "info", fix_held: "ok", resolved: "ok", recovery: "ok", fix_failed: "bad", dead: "bad", carried_out: "ok", work_blocked: "warn", work_failed: "bad", work_reported: "", carrying: "info", quiet: "", pressed: "", answered: "", delivered: "" };
-  var PRESS_KINDS = { useful: 1, useless: 1, followup: 1, follow_up: 1, replied: 1, remember: 1, approve: 1, silence: 1, handoff: 1 };
+  // The kinds a card offers, and the ones an operator's door performs at a node
+  // and writes down (POST /actions): hookrelay.actions.OPERATOR_KINDS, which is
+  // the closed set; a kind missing here draws as "Pressed", which is true.
+  var PRESS_KINDS = { useful: 1, useless: 1, followup: 1, follow_up: 1, replied: 1, remember: 1, approve: 1, silence: 1, handoff: 1, reject: 1, retry: 1, rule_condition: 1, label: 1 };
   var QUIET_CODES = { duplicate: 1, folded: 1, silenced: 1, no_route: 1, storm: 1 };
   function kindOf(e) {
     var f = e.fields || {}, src = e.source || "";
@@ -2625,7 +2636,10 @@
     if (!trip) return;
     var origin = trip.origin || {}, a = S.byChain[String(origin.id)];
     var t0 = Number(origin.received_at || 0);
-    var times = [t0].concat((trip.returns || []).map(function (r) { return Number(r.received_at); }), (trip.human_actions || []).map(function (h) { return Number(h.pressed_at); }), (trip.recoveries || []).map(function (e) { return Number(e.received_at); }));
+    // Presses by people and by agents together: the drawer's span is about the
+    // chain, and an agent's approval moved it as much as a person's.
+    var pressed = (trip.human_actions || []).concat(trip.agent_actions || []);
+    var times = [t0].concat((trip.returns || []).map(function (r) { return Number(r.received_at); }), pressed.map(function (h) { return Number(h.pressed_at); }), (trip.recoveries || []).map(function (e) { return Number(e.received_at); }));
     var cost = (trip.returns || []).reduce(function (sum, r) { return sum + (Number((r.fields || {}).cost_usd) || 0); }, 0);
     $("#drStatus").innerHTML = a ? pill(a) : "";
     $("#drTitle").textContent = origin.title || t("common.untitled");
@@ -2743,7 +2757,11 @@
   }
   function storyHtml(trip) {
     var C = classify(trip), origin = C.origin, t0 = Number(origin.received_at || 0);
-    var presses = trip.human_actions || [], recoveries = trip.recoveries || [], refires = trip.refires || [];
+    // `human_actions` is people and `agent_actions` is agents (store.round_trip):
+    // two lists so that every reader meaning "a person" keeps meaning one, and
+    // one story here, because whoever pressed, the alert was answered. The line
+    // names which — an agent's actor carries its `agent:` prefix.
+    var presses = (trip.human_actions || []).concat(trip.agent_actions || []).sort(function (a, b) { return Number(a.pressed_at) - Number(b.pressed_at); }), recoveries = trip.recoveries || [], refires = trip.refires || [];
     var approvals = presses.filter(function (p) { return p.kind === "approve"; });
     var cards = [];
     [origin].concat(C.returns).forEach(function (ev) {
@@ -3001,7 +3019,7 @@
     box.innerHTML = '<p class="muted">' + esc(t("ledger.loading")) + "</p>";
     api("/trace/" + encodeURIComponent(id)).then(function (r) {
       if (!r.ok) { box.innerHTML = ""; return; }
-      var trip = r.data, returns = trip.returns || [], human = trip.human_actions || [], out = "";
+      var trip = r.data, returns = trip.returns || [], human = (trip.human_actions || []).concat(trip.agent_actions || []), out = "";
       out += "<h4>" + esc(tn("ledger.came_back", returns.length)) + "</h4>";
       out += returns.length ? '<div class="back">' + returns.map(function (x) {
         var f = x.fields || {};

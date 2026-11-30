@@ -7,13 +7,16 @@ description: Put agents on your production signals without handing them the keys
 
 **Put agents on your production signals without handing them the keys.**
 
-A signal comes in: an alert, a chat message, a ticket, a timer. A pipe signs, routes and prices it. An agent investigates it read-only, and proves it is read-only at startup. The report reaches a person as a card they can rule on. Nothing touches production without a signed press.
+A signal comes in: an alert, a chat message, a ticket, a timer. A pipe signs, routes and prices it. An agent investigates it read-only, and proves it is read-only at startup. The report reaches a person as a card they can rule on.
+
+An agent can hold the controls too: one token, one door, each act under its own name and at a rung a person set. A person keeps every path they had — and the last word.
 
 | service | what it does |
 | --- | --- |
 | `hookrelay` | **The pipe.** Adapts any webhook, routes it, delivers to chat, and keeps one ledger of every hop. |
 | `hookjudge` | **The judge.** Decides cheaply whether a person must act now. Most events never pay for a model. |
 | `hookprobe` | **The investigator.** One read-only agent run per event, behind an OpenClaw-compatible HTTP contract. It also runs on its own. |
+| `hookstack` | **The operator's door.** One token for an agent that operates the stack, a grant at a time — and the leash for the person who decides what that means. |
 
 The investigator is the product. The pipe and the judge are the smallest alerting front end for a team that has none. One deployment is one team: this is not a work-management platform, a multi-tenant SaaS or an agent framework.
 
@@ -32,7 +35,8 @@ The investigator is the product. The pipe and the judge are the smallest alertin
   through the real read-only gate, the report as a card, an approve press running
   two allowlisted commands, the alert resolved. [docs/quickstart.md](quickstart.md)
   has the rest of it — a real model, the boards, the half-day path.
-- **Half a day, for real:** [STACK.md](https://github.com/itswl/hookstack/blob/main/STACK.md) runs all three from source; [docs/containment.md](containment.md) is the boundary map you read *before* pointing it at a cluster.
+- **Ten minutes: an agent on the controls:** [docs/agents.md](agents.md) — make an agent in shadow, read what it would have done, raise one grant. The door is in `docker compose up` from source; the published quickstart gains it at the next release.
+- **Half a day, for real:** [STACK.md](https://github.com/itswl/hookstack/blob/main/STACK.md) runs all four from source; [docs/containment.md](containment.md) is the boundary map you read *before* pointing it at a cluster.
 - **What it does, in full:** [docs/what-you-get.md](what-you-get.md).
 
 ![hookprobe's console: a real investigation on GLM-5.3, its conclusion first, what it observed set apart from what it could only infer, and its cost in the header](img/hookprobe-sessions.png)
@@ -48,6 +52,9 @@ upstreams ──► hookrelay ──► hookjudge ──► hookrelay ──► 
                   │
                   └──► hookprobe ──► hookrelay ──► the same channels
                        (critical/high; a rehearsal until it has a model)
+
+an agent ──► hookstack :8400 ──► each service's own doors, a grant at a time
+people ◄── hookrelay /hook/operator ◄── what an agent hands over
 ```
 
 The same pipe also carries an operator's own work signals to a planner and, on a person's press, to a work runner ([two deployment shapes, one codebase](deployments.md)).

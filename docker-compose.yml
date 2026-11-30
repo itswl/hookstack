@@ -2,12 +2,17 @@
 #
 #   docker compose up -d --build
 #
-# Four containers — the pipe, the brain, a downstream you can read, and a stub
-# model so the paid routes are visible without a key or a bill.
+# The pipe, the brain, the chat's adapter, a downstream you can read, a stub
+# model so the paid routes are visible without a key or a bill, the
+# investigator on a recorded rehearsal — and the operator's door, through which
+# an agent works the whole stack's queue and a person holds the leash on the
+# agents that do.
 #
 #   you ──► hookrelay :8100 ──► hookjudge :8200 ──► hookrelay ──► sink
 #           /hook/inbound            (judges)     /hook/judge-notify
 #           /hook/alertmanager
+#   an agent ──► hookstack :8400 ──► each service's own door
+#   people  ◄── hookrelay /hook/operator ◄── what an agent hands over
 #
 # Production does NOT use this file — see deploy/docker-compose.prod.yml, which
 # runs the pipe alone, bound to loopback, on the network of the platform it feeds.
@@ -49,6 +54,18 @@ services:
       # escalation sweep would disarm itself, which is correct behaviour but not
       # something you can see. Use a real secret anywhere the port is reachable.
       HOOKRELAY_ACTION_SECRET: demo-card-secret
+      # The admin key the operator's door holds (HOOKSTACK_RELAY_ADMIN_TOKEN
+      # below). Without one the pipe has no write-down door (/actions), no
+      # silence to end and no dead letter to retry: an agent's press would
+      # reach its service and leave no trace on the board. A demo value on
+      # purpose, as the action secret is — it also switches ON the board's own
+      # changes (silences, retries, routing), which are off with no key. The
+      # port is bound to loopback; use a real secret anywhere it is reachable.
+      HOOKRELAY_ADMIN_TOKEN: ${HOOKRELAY_ADMIN_TOKEN:-demo-admin-secret}
+      # The operator's door signs what an agent hands to people; the `operator`
+      # source in the mounted config verifies with the same value (the
+      # hookstack service below holds the other half).
+      HOOKSTACK_SIGNAL_SECRET: ${HOOKSTACK_SIGNAL_SECRET:-demo-operator-secret}
       # Where an action LINK points, for the dialects that cannot call back
       # (DingTalk, WeCom). Loopback is right for the demo; in a real deployment
       # this is the address an operator's browser can actually reach.
@@ -105,6 +122,11 @@ services:
       # link at that moment, so this posts straight to a bot/collector URL.
       HOOKJUDGE_ALARM_URL: ${HOOKJUDGE_ALARM_URL:-}
       HOOKJUDGE_ALARM_MIN_INTERVAL_SECONDS: ${HOOKJUDGE_ALARM_MIN_INTERVAL_SECONDS:-}
+      # Empty by default: the console reads without a key and its label and
+      # ruling doors are switched off. Set it and the console asks for it, both
+      # doors open, and the operator's door holds the same value — which is how
+      # an agent's labels and rulings reach this ledger.
+      HOOKJUDGE_READ_TOKEN: ${HOOKJUDGE_READ_TOKEN:-}
     volumes:
       - judge-data:/data
     ports:
@@ -295,6 +317,67 @@ services:
     depends_on:
       - hookrelay
 
+  # The operator's door (hookstack/README.md): ONE address and ONE token over
+  # the three services' own doors. A person makes an agent and puts each of its
+  # grants at a rung with the admin key; the agent then works the queue —
+  # silences, retries, rulings, approvals, hand-overs — as far as its grants
+  # allow, over HTTP, MCP or the command line, and every act is recorded under
+  # its name where the boards and the audit already look. People keep all of it:
+  # the boards, the cards and their buttons, and the leash.
+  hookstack:
+    build: ./hookstack
+    image: hookstack-hookstack
+    container_name: hs-hookstack
+    environment:
+      HOOKSTACK_HOST: 0.0.0.0
+      HOOKSTACK_PORT: 8400
+      HOOKSTACK_DB: /data/hookstack.db
+      # A person's two keys. Empty, the reads are open like the boards. The
+      # admin key is the leash, and a demo value on purpose here so
+      # `hookstack agent make` works with no setup. Real secret anywhere the
+      # port is reachable.
+      HOOKSTACK_READ_TOKEN: ${HOOKSTACK_READ_TOKEN:-}
+      HOOKSTACK_ADMIN_TOKEN: ${HOOKSTACK_ADMIN_TOKEN:-demo-admin-secret}
+      # The three services, and the tokens their own doors ask for. The door
+      # holds them, so an agent holds one token, for one door, revocable from
+      # one place — and never sees a service's.
+      HOOKSTACK_RELAY_URL: http://hookrelay:8100
+      HOOKSTACK_RELAY_READ_TOKEN: ${HOOKRELAY_READ_TOKEN:-}
+      HOOKSTACK_RELAY_ADMIN_TOKEN: ${HOOKRELAY_ADMIN_TOKEN:-demo-admin-secret}
+      HOOKSTACK_JUDGE_URL: http://hookjudge:8200
+      HOOKSTACK_JUDGE_READ_TOKEN: ${HOOKJUDGE_READ_TOKEN:-}
+      HOOKSTACK_NODES: probe=http://hookprobe:8088
+      # One console token per node (HOOKSTACK_NODE_TOKEN_<NAME>), or one for them all.
+      HOOKSTACK_NODE_TOKEN_PROBE: ${HOOKPROBE_TOKEN:-}
+      HOOKSTACK_NODE_TOKEN: ${HOOKSTACK_NODE_TOKEN:-}
+      # Where what an agent hands to people enters the pipe, signed with the
+      # value the pipe's `operator` source verifies with.
+      HOOKSTACK_SIGNAL_URL: http://hookrelay:8100/hook/operator
+      HOOKSTACK_SIGNAL_SECRET: ${HOOKSTACK_SIGNAL_SECRET:-demo-operator-secret}
+      # The pipe's board as your browser reaches it: every hand-over card
+      # links to it.
+      HOOKSTACK_BOARD_URL: ${HOOKSTACK_BOARD_URL:-http://127.0.0.1:8100}
+      # How long a taken item stays one agent's; the most writes one agent may
+      # attempt in a minute; how long the door's own record is kept.
+      HOOKSTACK_TAKEN_FOR_MINUTES: ${HOOKSTACK_TAKEN_FOR_MINUTES:-30}
+      HOOKSTACK_ACTION_RATE_PER_MINUTE: ${HOOKSTACK_ACTION_RATE_PER_MINUTE:-60}
+      HOOKSTACK_RETENTION_DAYS: ${HOOKSTACK_RETENTION_DAYS:-90}
+      # How many unruled reports the queue names, and how a waiting `list_work`
+      # call holds and looks again. Empty: the door's own defaults.
+      HOOKSTACK_UNRULED_CAP: ${HOOKSTACK_UNRULED_CAP:-}
+      HOOKSTACK_MAX_WAIT_SECONDS: ${HOOKSTACK_MAX_WAIT_SECONDS:-}
+      HOOKSTACK_POLL_SECONDS: ${HOOKSTACK_POLL_SECONDS:-}
+      HOOKSTACK_TIMEOUT_SECONDS: ${HOOKSTACK_TIMEOUT_SECONDS:-}
+    volumes:
+      - door-data:/data
+    ports:
+      - "127.0.0.1:8400:8400"
+    restart: unless-stopped
+    depends_on:
+      - hookrelay
+      - hookjudge
+      - hookprobe
+
   # A self-scraping Prometheus, so a REAL investigator's prometheus MCP has
   # something to query. Opt-in (`--profile prometheus`): the rehearsal reads
   # nothing, so the default stack has no use for it.
@@ -310,3 +393,4 @@ volumes:
   relay-data:
   judge-data:
   probe-data:
+  door-data:

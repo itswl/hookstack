@@ -38,7 +38,7 @@ import re
 import sys
 from pathlib import Path
 
-SERVICES = ("hookrelay", "hookjudge", "hookprobe")
+SERVICES = ("hookrelay", "hookjudge", "hookprobe", "hookstack")
 # A route documented on the service's own operator page counts as documented.
 PAGES = (
     Path("hookrelay/hookrelay/status.html"),

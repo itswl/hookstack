@@ -6,7 +6,7 @@ later "why is it done this way" and, more valuable, "why is it *not* done the
 obvious way" have written answers next to the code.
 
 Borrowed from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
-(`.agents/notes`), trimmed to the size of three small services.
+(`.agents/notes`), trimmed to the size of four small services.
 
 ## Buckets
 
@@ -43,7 +43,7 @@ adjectives.
 What this makes easy, what it makes hard, and what to watch for.
 ```
 
-`scope` is one of `hookrelay`, `hookjudge`, `hookprobe`, `stack`. Add
+`scope` is one of `hookrelay`, `hookjudge`, `hookprobe`, `hookstack`, `stack`. Add
 `supersedes: YYYY-MM-DD-slug` when a note replaces an earlier one.
 
 ## Rules

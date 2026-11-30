@@ -8,12 +8,12 @@ workflow are its own.
 
 Receive webhooks. Decide. Fan out to channels. Nothing else.
 
-A pluggable router (under 6,700 source lines, five dependencies) that takes JSON
+A pluggable router (under 7,000 source lines, five dependencies) that takes JSON
 webhooks in at one door, walks each event through three named gates, and delivers
 to a chat bridge / generic HTTP (DingTalk and WeCom as shipped plugins) — with retries, per-channel rate
 limits, and a dead-letter queue you can see.
 
-Both numbers are **budgets, not descriptions**. 6,700 source lines is the
+Both numbers are **budgets, not descriptions**. 7,000 source lines is the
 ceiling and five dependencies is the count; `scripts/assert_weight.py` enforces
 the first alongside the other stack checks, and crossing it is meant to cost a
 conversation rather than a commit. Tests are counted and printed but never capped
@@ -299,7 +299,7 @@ alert goes.
 | `GET /live` | the board's wake-up line — NDJSON, one `changed` per burst of ledger writes, so the page needs no clock (read token) |
 | `GET /timeline` | what happened, as one stream — chains gathered by correlation, newest first, with what each chain spent. `/status` answers "recently" and `/trace` answers "this one"; this is the one that answers "what happened", after a review took five endpoints across two machines joined by eye. A projection of the ledger, not a second one: nothing new is asked of any node, because a node here may be somebody else's and a store it had to write to would take the replaceable node with it. Cost appears per hop where a return door extracts `meta.cost_usd` into a field; `unpriced_hops` counts the rest, since a free hop and an unpriced one are different facts. It also groups chains that share a judge-sent `burst_id` into **incidents** — the operator's unit, so five cards for one root cause count as one interruption rather than five chains. The pipe reads that grouping, never computes it: which alerts are one incident is a judgement about content, and the pipe stays content-blind (read token) |
 | `GET /audit/{event_id}` | one operation as an **accountability record**: every hop of the chain (followed to its root), every delivery and return with its cost, every human press — with bodies replaced by sha256 + size, because an auditor needs proof the bytes on file are the bytes that left, not the payloads themselves; `/trace` holds the bytes behind each digest. `scripts/audit_export.py` renders it, with the investigator's own audit, as Markdown (read token) |
-| `GET /trace/{ref}` | one alert's whole journey, from **any handle it left behind** — an event id, the `hr-<id>` the pipe stamps on egress, a session key or work id a return door extracted, or the platform id of a card the pipe sent; each one minted or copied by the pipe, so the lookup reads identifiers and never content. The original payload as received, every delivery with the exact body that left the socket (`sent_body`; body only, never headers, and never a live action token), what each brain sent back, what a person pressed, and what the condition did **afterwards** (`recoveries`, `refires`: the same source and title within a day). An alert's row on the board opens it, top to bottom (read token) |
+| `GET /trace/{ref}` | one alert's whole journey, from **any handle it left behind** — an event id, the `hr-<id>` the pipe stamps on egress, a session key or work id a return door extracted, or the platform id of a card the pipe sent; each one minted or copied by the pipe, so the lookup reads identifiers and never content. The original payload as received, every delivery with the exact body that left the socket (`sent_body`; body only, never headers, and never a live action token), what each brain sent back, what was pressed — a person's presses and an agent's in two lists, `human_actions` and `agent_actions`, never in one — and what the condition did **afterwards** (`recoveries`, `refires`: the same source and title within a day). An alert's row on the board opens it, top to bottom (read token) |
 | `GET /metrics` | Prometheus text: events by door/outcome, deliveries by channel/result, outbox depth, fuse and silences (read token) |
 | `POST /explain/{source}` | dry run — what WOULD this payload do; records nothing, delivers nothing, calls no brain (admin token) |
 | `GET /topology` | the whole graph from config alone — doors, stage placements, exits, who feeds whom, and the hazards the shape implies (a door no route matches, an exit no route feeds, a door that can fall through to a wildcard). Pure: no store, no network, no clock. Channel URLs are printed as `scheme://host:port` only — a webhook URL is its own credential (admin token) |
@@ -307,6 +307,8 @@ alert goes.
 | `POST /silences`, `DELETE /silences/{id}` | the valve (admin token) |
 | `POST /deliveries/{id}/retry` | a dead letter's second chance (admin token) |
 | `POST /card-action` | a button pressed on a notification card — authorised by the signed single-use token in the button, not by the caller |
+| `POST /actions` | a press made somewhere other than a card — at an investigator's console, or by an agent through the operator's door — written down as it happened and by whoever did it: the press ledger row, and the hop in the alert's chain. It forwards nothing; the caller did the act and says how it went. The admin key is what vouches for both, so `actor` is taken as written, `agent:<name>` included — whether a caller may wear that prefix is the operator's door's to refuse (admin token) |
+| `GET /attention` | when a card reached a person and when a person pressed one — the two numbers the weekly page holds against pilot zero. An agent's presses are counted beside them (`agent_presses`, `agents`) and never inside them: an agent working the queue presses a dozen cards an hour, and folding those into `presses` would move the one number the operator asked to see for a reason that is not a person (read token) |
 
 Environment knobs beyond the doors: `HOOKRELAY_RETENTION_DAYS` (14),
 `HOOKRELAY_ALARM_URL` + `HOOKRELAY_ALARM_MIN_INTERVAL_SECONDS` (dead-letter

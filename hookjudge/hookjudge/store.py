@@ -17,6 +17,7 @@ from typing import Any
 
 import aiosqlite
 
+from hookjudge.actors import is_agent
 from hookjudge.contract import COMPARABLE_LEVELS, LEVEL_SYNONYMS, Incoming, platform_importance
 
 _SCHEMA = """
@@ -77,6 +78,14 @@ CREATE INDEX IF NOT EXISTS ix_return ON judgements (return_status, id);
 --
 -- `why` is required by the writer, not by SQLite: a verdict with no evidence is
 -- an opinion, and this table exists to be argued with.
+--
+-- An AGENT's ruling on an interruption is a third thing, and lives on the
+-- judgement row in its own columns (`agent_mattered*`, added 2026-11-30 — see
+-- _migrate). It is not `mattered`, for the first reason above: that column means
+-- a person said so. And it is not an ai_ruling: that is a model reading case
+-- files about a CONDITION, this is an operator — one the pipe has a token for —
+-- answering the card's own question. An agent's judgement is evidence a person
+-- reads next to their own; it is never counted as theirs.
 CREATE TABLE IF NOT EXISTS ai_rulings (
     identity TEXT PRIMARY KEY,
     verdict TEXT NOT NULL,
@@ -126,6 +135,18 @@ def _comparable_level_sql() -> tuple[str, tuple[str, ...]]:
 # the `rule` route carrying a real cost. Counting by route alone reported them
 # as free rule verdicts and the spend appeared nowhere.
 _BILLED_SQL = "sum(CASE WHEN tokens_in > 0 OR tokens_out > 0 THEN 1 ELSE 0 END)"
+
+
+def _ruling_columns(actor: str | None) -> tuple[str, str, str]:
+    """(value, at, actor) columns a ruling by `actor` is written to.
+
+    Two fixed triples. An agent's actor is `agent:<name>` (hookjudge.actors.py);
+    everything else — an opaque IM user id, a name typed at a console, nothing —
+    is a person.
+    """
+    if is_agent(actor):
+        return "agent_mattered", "agent_mattered_at", "agent_mattered_actor"
+    return "mattered", "mattered_at", "mattered_actor"
 
 
 class Store:
@@ -207,6 +228,19 @@ class Store:
             # The judge cannot resolve it to a person and does not try; it is
             # provenance, the way label_source is.
             "mattered_actor": "TEXT NOT NULL DEFAULT ''",
+            # An operator AGENT's ruling on the same question, beside `mattered`
+            # and never in it (docs/agents.md). 'yes' | 'no' | '' for unruled.
+            # A person's is the last word without overwriting anything: the two
+            # stand side by side on the row, and a reader comparing them is
+            # reading how often the agent and a person disagreed.
+            "agent_mattered": "TEXT NOT NULL DEFAULT ''",
+            "agent_mattered_at": "REAL",
+            "agent_mattered_actor": "TEXT NOT NULL DEFAULT ''",
+            # Who labelled a disagreement: a person's word for themselves, or
+            # `agent:<name>`. The eval export reads it — an agent's label ships
+            # unreviewed, for the reason `record_mattered` refuses to share a
+            # column: reviewed labels are what the deploy gate is scored on.
+            "label_actor": "TEXT NOT NULL DEFAULT ''",
             # The upstream system an alert came FROM (fields.origin, else
             # source), resolved once at write time. Burst grouping used to read
             # it back out of fields_json in Python, which is exactly why it
@@ -461,11 +495,48 @@ class Store:
         row = await cursor.fetchone()
         return dict(row) if row else None
 
-    async def set_label(self, judgement_id: int, importance: str, source: str, now: float) -> bool:
+    async def judgement_by_correlation(self, correlation_id: str) -> dict[str, Any] | None:
+        """The newest verdict carrying this correlation id, or None.
+
+        The handle is the pipe's — `hr-<n>`, stamped on an alert and echoed back
+        by every card and verdict about it — and until 2026-11-30 it could name
+        a verdict only by scanning the board's newest rows. An operator working
+        from a card's chain (docs/agents.md) holds that handle and nothing else.
+        """
+        if not correlation_id.strip():
+            return None
+        cursor = await self.db.execute(
+            "SELECT * FROM judgements WHERE correlation_id = ? ORDER BY id DESC LIMIT 1", (correlation_id.strip(),)
+        )
+        row = await cursor.fetchone()
+        return dict(row) if row else None
+
+    async def set_label(
+        self, judgement_id: int, importance: str, source: str, now: float, actor: str = ""
+    ) -> bool | None:
+        """Write the label, and who gave it (`actor`, a person's word for themselves
+        or `agent:<name>`). The label is the same whichever; the export is not.
+
+        None when a PERSON already labelled this verdict and the caller is an
+        agent: a person's word is the last one, whoever asks after it. The
+        operator's door answers before it comes here; this is the same rule held
+        by the service itself, for a caller that reaches the door without it."""
         async with self._write:
             cursor = await self.db.execute(
-                "UPDATE judgements SET label_importance = ?, label_source = ?, labeled_at = ? WHERE id = ?",
-                (importance, source, now, judgement_id),
+                "SELECT label_importance, label_actor FROM judgements WHERE id = ?", (judgement_id,)
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                return False
+            # An unnamed label is a person's: it is what every label was before
+            # an agent could give one — a press on the queue, with no `by` at all.
+            labelled = str(row["label_importance"] or "")
+            if is_agent(actor) and labelled and not is_agent(row["label_actor"]):
+                return None
+            cursor = await self.db.execute(
+                "UPDATE judgements SET label_importance = ?, label_source = ?, labeled_at = ?, label_actor = ?"
+                " WHERE id = ?",
+                (importance, source, now, actor[:120], judgement_id),
             )
             await self.db.commit()
         self._announce()
@@ -515,27 +586,75 @@ class Store:
         other side — an operator who pressed "not worth it" and then changed
         their mind must not have the first press reinstated by a retry that
         arrived late.
+
+        WHO ruled decides WHICH column, and that is the whole of the agent
+        question here. An actor under `agent:` is an agent operating this stack
+        through the operator's door (docs/agents.md): its ruling is written to
+        `agent_mattered*` and touches nothing a person's numbers read. The same
+        agent pressing twice is still idempotent, against its own column; a
+        person pressing afterwards is the last word without having to erase
+        anything. The answer says which ledger it landed in.
         """
+        columns = _ruling_columns(actor)
         async with self._write:
             row = await self._by_correlation(correlation_id, event_id)
             if row is None:
                 return None
-            row_id = int(row["id"])
-            standing = str(row["mattered"] or "")
-            stood_at = None if row["mattered_at"] is None else float(row["mattered_at"])
-            if stood_at is not None and (at < stood_at or (at == stood_at and standing == mattered)):
-                return {"id": row_id, "mattered": standing, "applied": False}
-            await self.db.execute(
-                "UPDATE judgements SET mattered = ?, mattered_at = ?, mattered_actor = ? WHERE id = ?",
-                (mattered, at, actor[:120], row_id),
-            )
+            written = await self._write_ruling(row, columns, mattered=mattered, at=at, actor=actor)
             await self.db.commit()
         self._announce()
-        return {"id": row_id, "mattered": mattered, "applied": True}
+        return written
+
+    async def ruling(self, judgement_id: int, *, mattered: str, at: float, actor: str = "") -> dict[str, Any] | None:
+        """The same ruling, by the judgement's own id — the operator's door has no
+        card and no correlation id, only the row it read (`GET /judgements/{id}`)."""
+        cursor = await self.db.execute("SELECT * FROM judgements WHERE id = ?", (judgement_id,))
+        row = await cursor.fetchone()
+        if row is None:
+            return None
+        columns = _ruling_columns(actor)
+        async with self._write:
+            written = await self._write_ruling(dict(row), columns, mattered=mattered, at=at, actor=actor)
+            await self.db.commit()
+        self._announce()
+        return written
+
+    async def _write_ruling(
+        self, row: dict[str, Any], columns: tuple[str, str, str], *, mattered: str, at: float, actor: str
+    ) -> dict[str, Any]:
+        """One UPDATE into the ledger `columns` names. Called under the write lock.
+
+        The three column names come from `_ruling_columns`, a table of two fixed
+        triples — never from a caller — which is what makes an f-string safe here.
+        """
+        value, at_column, actor_column = columns
+        row_id = int(row["id"])
+        standing = str(row[value] or "")
+        stood_at = None if row[at_column] is None else float(row[at_column])
+        ledger = "agent" if value.startswith("agent_") else "person"
+        if stood_at is not None and (at < stood_at or (at == stood_at and standing == mattered)):
+            return {"id": row_id, "mattered": standing, "applied": False, "ledger": ledger}
+        # The three column names are `_ruling_columns`' own, never a caller's.
+        await self.db.execute(
+            f"UPDATE judgements SET {value} = ?, {at_column} = ?, {actor_column} = ? WHERE id = ?",  # nosec B608
+            (mattered, at, actor[:120], row_id),
+        )
+        return {"id": row_id, "mattered": mattered, "applied": True, "ledger": ledger}
 
     async def labeled(self, limit: int = 1000) -> list[dict[str, Any]]:
         cursor = await self.db.execute(
             "SELECT * FROM judgements WHERE label_importance != '' ORDER BY id ASC LIMIT ?",
+            (max(1, min(5000, limit)),),
+        )
+        return [dict(row) for row in await cursor.fetchall()]
+
+    async def interrupt_agent_ruled(self, limit: int = 1000) -> list[dict[str, Any]]:
+        """Rows an AGENT ruled on with a ruling of its own — kept apart from the
+        people's, for the reason `interrupt_ruled` keeps those apart from labels:
+        the export reads this list to ship an agent's judgement as evidence
+        nobody has confirmed, which is what it is."""
+        cursor = await self.db.execute(
+            "SELECT * FROM judgements WHERE agent_mattered != '' ORDER BY id ASC LIMIT ?",
             (max(1, min(5000, limit)),),
         )
         return [dict(row) for row in await cursor.fetchall()]
@@ -816,6 +935,8 @@ class Store:
             "SELECT count(*) AS n, count(DISTINCT identity) AS conditions,"
             " coalesce(sum(mattered = 'yes'), 0) AS mattered,"
             " coalesce(sum(mattered = 'no'), 0) AS did_not_matter,"
+            " coalesce(sum(agent_mattered = 'yes'), 0) AS agent_yes,"
+            " coalesce(sum(agent_mattered = 'no'), 0) AS agent_no,"
             " coalesce(sum(wake_someone = 'yes'), 0) AS wake_yes,"
             " coalesce(sum(wake_someone = 'no'), 0) AS wake_no,"
             " coalesce(sum(wake_someone = 'no' AND mattered = 'yes'), 0) AS quiet_regrets"
@@ -932,6 +1053,14 @@ class Store:
             # not evidence that it did not matter, and a percentage that treats
             # silence as a verdict flatters itself.
             "mattered_pct": round(100.0 * mattered / ruled, 1) if ruled else None,
+            # The same question answered by AGENTS, counted apart. Never folded
+            # into `ruled`: an agent working the queue rules every card it sees,
+            # and `ruled` is the number the operator reads to learn whether
+            # PEOPLE are answering (docs/agents.md).
+            "agent_ruled": {
+                "yes": int(totals["agent_yes"]) if totals else 0,
+                "no": int(totals["agent_no"]) if totals else 0,
+            },
             # How many conditions look like flapping on the evidence alone. This
             # is the number that stays useful when `ruled` never moves, which on
             # an unattended deployment is the normal case rather than a failure.

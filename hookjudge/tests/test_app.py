@@ -1792,3 +1792,184 @@ async def test_the_board_installs_on_a_phone(app_client):
     assert "env(safe-area-inset-top)" in page
     assert 'name="apple-mobile-web-app-capable"' in page
     assert 'BASE + "/static/manifest.webmanifest"' in page and 'BASE + "/sw.js?page="' in page
+
+
+# ── an operator rules by name: a person from the board, an agent from the door ──
+#
+# Since 2026-11-30 the wake axis has a second writer (docs/agents.md). These hold
+# the line that makes it safe to have one: an agent's judgement is evidence
+# beside a person's, never counted as theirs, and never scored as reviewed.
+
+READ = {"X-Read-Token": "read-t"}
+
+
+async def _one_judgement(app_client, title: str = "gateway 5xx", correlation: str = "hr-86") -> int:
+    """A judged alert that reached a channel, as a card is made from."""
+    store = app_client.app.state.store
+    from hookjudge.contract import Incoming, Verdict
+
+    event = Incoming.parse(
+        {
+            "meta": {"source": "grafana", "correlation_id": correlation},
+            "event": {"title": title, "body": "x", "level": "high", "fields": {"origin": "grafana"}},
+        },
+        now=time.time(),
+    )
+    return await store.record(event, Verdict(summary="s", importance="high", route="ai", model="m").normalized(), 10)
+
+
+async def attention_of(app_client) -> dict:
+    return (await app_client.get("/status", headers=READ)).json()["summary"]["attention"]
+
+
+async def test_an_agent_rules_by_id_through_the_ruling_door_and_nobody_mistakes_it_for_a_person(app_client):
+    row_id = await _one_judgement(app_client)
+
+    ruled = await app_client.post(
+        f"/judgements/{row_id}/ruling", json={"ruling": "useless", "by": "agent:night-shift"}, headers=READ
+    )
+    assert ruled.status_code == 200, ruled.text
+    assert ruled.json() == {
+        "recorded": True,
+        "ruling": "useless",
+        "id": row_id,
+        "mattered": "no",
+        "applied": True,
+        "ledger": "agent",
+    }
+
+    # The board's numbers are about people, and say so: nobody has ruled.
+    attention = await attention_of(app_client)
+    assert (attention["ruled"], attention["mattered_pct"]) == (0, None)
+    assert attention["agent_ruled"] == {"no": 1, "yes": 0}
+
+    # The same ruling again leaves the same ruling.
+    again = await app_client.post(
+        f"/judgements/{row_id}/ruling", json={"ruling": "useless", "by": "agent:night-shift"}, headers=READ
+    )
+    assert again.json()["ledger"] == "agent" and again.json()["mattered"] == "no"
+    assert await attention_of(app_client) == attention
+
+    # A person from the board: the last word on the people's axis.
+    person = await app_client.post(f"/judgements/{row_id}/ruling", json={"ruling": "useful"}, headers=READ)
+    assert person.json()["ledger"] == "person"
+    attention = await attention_of(app_client)
+    assert (attention["ruled"], attention["mattered_pct"], attention["agent_ruled"]) == (1, 100.0, {"no": 1, "yes": 0})
+    row = await app_client.app.state.store.judgement(row_id)
+    assert (row["mattered"], row["agent_mattered"], row["agent_mattered_actor"]) == ("yes", "no", "agent:night-shift")
+
+
+async def test_a_card_press_forwarded_with_an_agents_name_lands_in_the_agents_ledger(app_client):
+    """The pipe forwards a press with the actor it was given. When that actor is
+    an agent's — the operator's door writes `agent:<name>` and nothing else may —
+    /feedback files it where an agent's ruling belongs, with no flag on the door
+    to get wrong."""
+    await _one_judgement(app_client)
+    press = {"action": {"kind": "useless"}, "correlation_id": "hr-86", "actor": "agent:night-shift"}
+    answer = await app_client.post("/feedback", json=press)
+    assert answer.status_code == 202 and answer.json()["ledger"] == "agent"
+    attention = await attention_of(app_client)
+    assert attention["ruled"] == 0 and attention["agent_ruled"] == {"no": 1, "yes": 0}
+
+
+async def test_an_agents_ruling_and_label_export_as_evidence_nobody_has_confirmed(app_client):
+    row_id = await _one_judgement(app_client, title="DiskWillFill", correlation="hr-disk")
+    store = app_client.app.state.store
+    await store.set_label(row_id, "medium", "platform", time.time(), actor="agent:reviewer")
+    await app_client.post(
+        f"/judgements/{row_id}/ruling", json={"ruling": "useful", "by": "agent:night-shift"}, headers=READ
+    )
+    # And a person's, on another row, to prove the two do not share an id.
+    other = await _one_judgement(app_client, title="CPU high", correlation="hr-cpu")
+    await app_client.post(f"/judgements/{other}/ruling", json={"ruling": "useful"}, headers=READ)
+    await store.set_label(other, "low", "judge", time.time())
+
+    export = (await app_client.get("/labels/export", headers=READ)).text.strip().splitlines()
+    rows = {json.loads(line)["id"]: json.loads(line) for line in export}
+    assert rows[f"ledger-{row_id}"]["reviewed"] is False
+    assert "agent:reviewer" in rows[f"ledger-{row_id}"]["note"]
+    assert rows[f"ledger-{other}"]["reviewed"] is True, "a person's label is a review, as it always was"
+    assert rows[f"agent-{row_id}"]["reviewed"] is False
+    assert rows[f"agent-{row_id}"]["expect"] == {"wake": ["yes"]}
+    assert "agent:night-shift" in rows[f"agent-{row_id}"]["note"]
+    assert rows[f"interrupt-{other}"]["reviewed"] is False
+    assert "a person pressed" in rows[f"interrupt-{other}"]["note"]
+
+
+async def test_an_agents_label_never_covers_a_persons_even_at_the_services_own_door(app_client):
+    """The operator's door answers `moot` before an agent's label reaches a
+    verdict a person labelled. A caller that reaches this door without the door
+    is held to the same rule here: one column, and a person's word is the last."""
+    row_id = await _one_judgement(app_client)
+    store = app_client.app.state.store
+
+    an_agents = await app_client.post(
+        f"/judgements/{row_id}/label", json={"importance": "low", "by": "agent:reviewer"}, headers=READ
+    )
+    assert an_agents.status_code == 200 and an_agents.json()["by"] == "agent:reviewer"
+    another_agents = await app_client.post(
+        f"/judgements/{row_id}/label", json={"importance": "high", "by": "agent:other"}, headers=READ
+    )
+    assert another_agents.status_code == 200, "an agent's answer may be reconsidered, by an agent or a person"
+
+    persons = await app_client.post(f"/judgements/{row_id}/label", json={"importance": "medium"}, headers=READ)
+    assert persons.status_code == 200
+    covered = await app_client.post(
+        f"/judgements/{row_id}/label", json={"importance": "critical", "by": "agent:reviewer"}, headers=READ
+    )
+    assert covered.status_code == 409 and "a person already labelled" in covered.json()["detail"]
+    assert (await store.judgement(row_id))["label_importance"] == "medium"
+    assert (await store.judgement(row_id))["label_actor"] == ""
+    # A person may still change their mind, and a name typed at a console is a person too.
+    again = await app_client.post(
+        f"/judgements/{row_id}/label", json={"importance": "high", "by": "dana"}, headers=READ
+    )
+    assert again.status_code == 200 and (await store.judgement(row_id))["label_importance"] == "high"
+    still = await app_client.post(
+        f"/judgements/{row_id}/label", json={"importance": "low", "by": "agent:reviewer"}, headers=READ
+    )
+    assert still.status_code == 409 and (await store.judgement(row_id))["label_actor"] == "dana"
+
+
+async def test_the_ruling_door_refuses_what_it_should(app_client):
+    row_id = await _one_judgement(app_client)
+    for body, why in (
+        ({"ruling": "maybe"}, "the wake axis has two answers"),
+        ({"ruling": ""}, "and silence is neither"),
+        ({}, "nothing at all"),
+    ):
+        answer = await app_client.post(f"/judgements/{row_id}/ruling", json=body, headers=READ)
+        assert answer.status_code == 400, why
+    missing = await app_client.post("/judgements/999999/ruling", json={"ruling": "useful"}, headers=READ)
+    assert missing.status_code == 404
+    anonymous = await app_client.post(f"/judgements/{row_id}/ruling", json={"ruling": "useful"})
+    assert anonymous.status_code == 401
+    row = await app_client.app.state.store.judgement(row_id)
+    assert (row["mattered"], row["agent_mattered"]) == ("", ""), "a refused call wrote nothing"
+
+
+async def test_the_ruling_door_is_disabled_not_open_when_no_token_is_configured(tmp_path):
+    """A write cannot borrow the read side's dev mode (see the label door's test
+    for the argument); the newest write here is held to the same rule."""
+    app = create_app(settings=_settings(tmp_path, read_token="", db_path=str(tmp_path / "open.db")))
+    async with (
+        httpx.ASGITransport(app=app) as transport,
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=transport, base_url="http://t") as client,
+    ):
+        assert (await client.get("/status")).status_code == 200
+        refused = await client.post("/judgements/1/ruling", json={"ruling": "useful"})
+        assert refused.status_code == 403 and "HOOKJUDGE_READ_TOKEN" in refused.json()["detail"]
+
+
+async def test_a_verdict_is_found_from_the_handle_a_card_carries(app_client):
+    """The operator's door reads a waiting card's chain and holds `hr-<n>` and
+    nothing else (docs/agents.md). The verdict behind it is found from that, the
+    newest when an alert was judged twice, and not from a scan of the board."""
+    first = await _one_judgement(app_client, correlation="hr-900")
+    again = await _one_judgement(app_client, correlation="hr-900")
+
+    found = await app_client.get("/correlations/hr-900/judgement", headers=READ)
+    assert found.status_code == 200 and found.json()["id"] == again and first < again
+    assert (await app_client.get("/correlations/hr-nowhere/judgement", headers=READ)).status_code == 404
+    assert (await app_client.get("/correlations/%20/judgement", headers=READ)).status_code == 404

@@ -97,6 +97,22 @@ brain does not** — put a fuse on every door in front of it. Signature verifica
 runs first, so an unsigned flood is rejected as unauthenticated and never
 consumes fuse budget.
 
+**A door an operator agent hands work in by.** The `hookstack` service ([the
+operator's door](../../docs/agents.md)) posts what an agent hands to people —
+and what it wakes them with — to a source of its own, `operator` in
+`examples/stack.yaml`. Its templates read `meta.alert_name`, `analysis.summary`
+and `meta.importance`: the family's processed-event dialect, the one a brain's
+return carries, so every `payload: processed` channel dresses a hand-over
+without knowing who wrote it. `fields.correlation_id` closes the round trip as
+it does for a return door, which puts the card in the chain of the alert it is
+about. Three things about it are deliberate. It is **signed**: the sender sits
+outside the pipe on a credential of its own. Its route takes a higher
+`priority` and **`stop: true`**: the agent has already decided this needs a
+person, and a route with `source: "*"` would have it judged — an alert about an
+alert. And in that file no route escalates it to the investigator: the level
+that carries it to people is not a request to pay for an investigation, so a
+deployment that wants hand-overs investigated says so with a route.
+
 Path syntax: dots walk objects, integers walk arrays — `{alerts.0.labels.alertname}`.
 A missing path renders as `""` (an empty title is recoverable; a dropped event is not).
 

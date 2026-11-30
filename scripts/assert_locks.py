@@ -50,7 +50,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVICES = ("hookrelay", "hookjudge", "hookprobe")
+SERVICES = ("hookrelay", "hookjudge", "hookprobe", "hookstack")
 
 # name[extras] (specifier version)? — the shapes these three files actually use.
 # A requirement with no specifier at all (types-PyYAML) still has to be present
