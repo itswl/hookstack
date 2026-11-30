@@ -22,6 +22,11 @@ upstreams ──► hookrelay ──► hookjudge ──► hookrelay ──► 
 - **hookprobe** is the investigator. One read-only agent run per event, and it
   proves it is read-only at startup. The report reaches a person as a card.
 
+A fourth, **hookstack**, is the operator's door: one token for an agent that
+works the queue under grants a person set, with the person keeping every path
+they had. It runs from source today and is in these published images from the
+next release ([agents and people](agents.md)).
+
 Nothing touches production without a signed press. Read
 [the overview](../OVERVIEW.md) for the tour, or
 [what you get](what-you-get.md) for the feature list.
@@ -42,6 +47,11 @@ the **real** read-only gate and the real audit log, the report arrives as a card
 an approve press runs two allowlisted commands, and the alert resolves. The
 demo's own last section says every number in a rehearsal was written in advance.
 
+The demo's last step — an agent made in shadow, one grant raised, its ruling
+standing under its own name — runs where that fourth service is up, which is
+`docker compose up -d --build` from a checkout; on these images it says so and
+stops there.
+
 To investigate with a real model instead of the rehearsal, hand the node a model
 and restart:
 
@@ -59,7 +69,7 @@ The quickstart is a demo on published images. A real deployment is the same code
 with your own credentials, a chat channel and an allowlist of fixes a person may
 approve. That path, step by step:
 
-1. [STACK.md](../STACK.md) — run all three from source, in order, and watch the
+1. [STACK.md](../STACK.md) — run all four from source, in order, and watch the
    gate green as you go.
 2. [Two deployments, one codebase](deployments.md) — the two deployment shapes
    (alerts, and an operator's own work signals), the compose files under
@@ -72,7 +82,8 @@ approve. That path, step by step:
 4. The service in depth, when you are ready to change it:
    [hookrelay](../hookrelay/README.md) ·
    [hookjudge](../hookjudge/README.md) ·
-   [hookprobe](../hookprobe/README.md).
+   [hookprobe](../hookprobe/README.md) ·
+   [hookstack](../hookstack/README.md).
 5. **Before trusting a card, run the doctor.** `python3 scripts/doctor.py`
    reads your `.env`, the deployed pipe config and (optionally) the running
    services, and names the locks that stop a person pressing anything: no

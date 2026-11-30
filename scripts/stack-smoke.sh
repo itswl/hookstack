@@ -19,6 +19,10 @@ cd "$(dirname "$0")/.."
 RELAY=http://127.0.0.1:8100
 JUDGE=http://127.0.0.1:8200
 PROBE=http://127.0.0.1:8088
+DOOR=http://127.0.0.1:8400
+# The door's command line, run from a bare interpreter on the host: the third
+# transport after HTTP and MCP, and the one an agent with no client uses.
+DOOR_CLI=hookstack/hookstack/cli.py
 
 # The node under test, named rather than assumed. `STACK_BRAIN=mine` skips
 # hookjudge's own ledger assertions and leaves the dialect ones — that pair is
@@ -82,7 +86,7 @@ echo "stack compose parses"
 )
 echo "standalone, family and shadow composes parse"
 
-step "the three pages share one design"
+step "the three boards share one design"
 python3 scripts/assert_design.py
 
 step "agent notes keep their shape"
@@ -137,7 +141,7 @@ if [ "${FORCE:-0}" != "1" ] && [ -n "$PROBE_VOLUMES" ]; then
   exit 1
 fi
 docker compose down -v >/dev/null 2>&1 || true
-# STACK_PREBUILT=1 says the four images were built just before this ran (CI
+# STACK_PREBUILT=1 says the five images were built just before this ran (CI
 # bakes them with a layer cache, which `compose up --build` cannot use); the
 # stack then comes up on those exact images. Anyone running this by hand keeps
 # the build, so what a developer runs and what CI runs stay the same script.
@@ -150,14 +154,15 @@ fi
 step "wait for health"
 for _ in $(seq 1 90); do
   if curl -sf "$RELAY/healthz" >/dev/null 2>&1 && curl -sf "$JUDGE/healthz" >/dev/null 2>&1 \
-     && curl -sf "$PROBE/healthz" >/dev/null 2>&1; then
-    echo "pipe, brain and investigator are up"; break
+     && curl -sf "$PROBE/healthz" >/dev/null 2>&1 && curl -sf "$DOOR/healthz" >/dev/null 2>&1; then
+    echo "pipe, brain, investigator and the operator's door are up"; break
   fi
   sleep 2
 done
 curl -sf "$RELAY/healthz" >/dev/null || fail "the pipe never became healthy"
 curl -sf "$JUDGE/healthz" >/dev/null || fail "the brain never became healthy"
 curl -sf "$PROBE/healthz" >/dev/null || fail "the investigator never became healthy"
+curl -sf "$DOOR/healthz" >/dev/null || fail "the operator's door never became healthy"
 
 step "the shadow config is one the pipe can boot"
 # deploy/shadow.yaml is a hookrelay CONFIG file, not a compose file — the parse
@@ -445,5 +450,28 @@ if [ "${STACK_BRAIN:-hookjudge}" = "hookjudge" ]; then
 else
   echo "STACK_BRAIN=${STACK_BRAIN} — hookjudge's own ledger assertions skipped; the dialect ones above still ran"
 fi
+
+# ---------------------------------------------------------------------------
+# The operator's door, last: an agent works what the loop above left waiting,
+# as far as a person allows. Last because it ADDS to the ledger and to the
+# sink — a hand-over is a card people receive — and the counts above are exact.
+# Everything the human loop did above is the control: the same boards, the same
+# presses, untouched by there being an agent at the door now.
+# ---------------------------------------------------------------------------
+step "an agent works the queue through the operator's door; a person still holds everything"
+# The two keys the way their CONTAINERS see them (see PROBE_TOKEN above for why).
+DOOR_LEASH="$(docker compose exec -T hookstack printenv HOOKSTACK_ADMIN_TOKEN 2>/dev/null || true)"
+python3 scripts/smoke_operator_door.py --door "$DOOR" --relay "$RELAY" --judge "$JUDGE" --probe "$PROBE" \
+  --probe-token "$PROBE_TOKEN" --leash "$DOOR_LEASH" --cli "$DOOR_CLI" \
+  || fail "the operator's door did not carry an agent from shadow to a person's attention"
+# The hand-over's card, where an operator would have read it.
+for _ in $(seq 1 30); do
+  docker compose logs --no-log-prefix sink > /tmp/stack-sink-door.log 2>&1 || true
+  grep -q 'Handed to you' /tmp/stack-sink-door.log && break
+  sleep 1
+done
+grep -q 'Handed to you' /tmp/stack-sink-door.log || fail "the hand-over never reached the sink — the operator door or its route is not wired"
+grep -q 'handed this over' /tmp/stack-sink-door.log || true
+echo "the sink holds the hand-over card, as the chat would have received it"
 
 printf '\n\033[1;32mSTACK GREEN\033[0m\n'

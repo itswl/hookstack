@@ -3,9 +3,14 @@
 hookstack puts agents on a team's production signals without handing them the
 keys. A signal arrives; a pipe signs, routes and prices it; an agent
 investigates it read-only, measured read-only at startup; anything that writes
-waits for a person; and the whole path leaves a priced, audited record. The
-investigator is the product. The pipe and the judge are the smallest alerting
-front end for a team that has none.
+waits for a signed press — a person's, or an agent's where a person has put
+that one grant at `enforce`; and the whole path leaves a priced, audited record
+that says who. The investigator is the product. The pipe and the judge are the
+smallest alerting front end for a team that has none.
+
+Since 2026-11-30 an agent can hold the controls too, through one door and
+under grants a person set — and the person keeps every path they had, and the
+last word ([the operator's door](#hookstack-the-operators-door)).
 
 This page follows an alert, but the alert is where the design started, not its
 limit: a chat message, a ticket or a timer take the same path on the same code
@@ -27,6 +32,9 @@ upstream alert sources (Grafana / Alertmanager / cloud monitoring …)
                              │
                              └──► hookprobe :8088 ──► hookrelay ──► the same channels
                                   (investigator: read-only by default)  /hook/probe-notify
+
+an agent ──one token──► hookstack :8400 ──► the three services' own doors, a grant at a time
+people ──the leash────► hookstack        ◄── what an agent hands over, through the pipe
 ```
 
 ## Who does what
@@ -36,6 +44,7 @@ upstream alert sources (Grafana / Alertmanager / cloud monitoring …)
 | [`hookrelay/`](hookrelay) | The pipe. Adapts every upstream dialect into one event, routes it, turns verdicts and reports into a neutral card model, and accounts for every hop | Understand content, or judge |
 | [`hookjudge/`](hookjudge) | The judge. One event in, one verdict out, by routes tried in cost order: recovery, reuse, rule-reuse, ai, rule | Render cards, or know channels |
 | [`hookprobe/`](hookprobe) | The investigator. One read-only agent run per important alert, a root-cause report back, follow-ups in the same session | Receive alerts, or send notifications |
+| [`hookstack/`](hookstack) | The operator's door. One token for an agent that operates the stack, a grant at a time; the leash for the person who decides what that means | Do anything a service's own door does not already do |
 
 A per-platform bridge renders the card model ([docs/bridge-protocol.md](docs/bridge-protocol.md)),
 so nothing in the pipe or the brains names a chat platform. The judge answers
@@ -169,6 +178,48 @@ Four more things fill it out:
 
 ![system view: the whole runtime, from model and budget to MCP servers and health](docs/img/hookprobe-system.png)
 
+## hookstack: the operator's door
+
+Every loop above ended at a person. That was the design, and the stack's own
+notes kept finding what it cost: the loop that needs a person who never comes,
+and the three tokens and four HTTP surfaces it took to answer a card away from
+the chat. An agent can now hold the controls too, and it changes who can knock
+— nothing else ([docs/agents.md](docs/agents.md)).
+
+An agent holds one token, for this door, and never a service's. What it may do
+is eight grants, each standing at `off`, `shadow` or `enforce`, and the rung
+comes from the bearer: no argument carries one, so no request can raise it.
+The page below is where a person holds that leash. It was opened in an ordinary
+browser, which was asked for the admin key by its own prompt; nothing on the
+page carries the key.
+
+![the leash page: one agent with each grant at its rung, the record of who moved them, and the form that moves one more](docs/img/hookstack-leash.png)
+
+The agent in the picture, `night-shift`, was made in shadow: every grant its
+role has was checked and recorded, and nothing done. A person then raised
+`rule`, `silence` and `escalate` one at a time — the rows under `make` — and
+`approve` from the page itself. What it did with them is the door's record:
+
+![the door's record: what the agent tried, on what and why, and what each service answered](docs/img/hookstack-record.png)
+
+Read it top to bottom. `approve` at shadow was checked and not done, twice,
+with the agent's reason beside each — which is what a person reads before
+raising a rung. `hand_over`, `silence` and one `rule_run` were done, under the
+agent's name. The other `rule_run` answered `moot`: **a person had already
+ruled that investigation**, and an agent's word never covers a person's.
+`label` was refused, and the answer names the knob that would open it. Each
+act also stands where it happened — the ruling on the investigator's own
+record as `agent:night-shift`, the silence on the pipe's — and a press a card
+could also have made is written down at the pipe, so the board's timeline says
+who answered.
+
+The door adds no ability of its own. Its thirty operations are thirty calls to
+doors the pipe, the judge and the investigator already had, each still behind
+that service's own gates: an approval through the door meets the investigator's
+allowlist, risk window and cooldown exactly as a press on a card does. The
+same thirty names answer over HTTP, over MCP and from a command line that
+needs nothing but Python.
+
 ## The loop: escalation in, report out
 
 The pipe copies every front-door event to the investigator's `/hooks/event`.
@@ -242,8 +293,8 @@ replica of its CI job.
 ```bash
 # the whole stack: pipe, judge on the stub model, investigator on the rehearsal, sink
 git clone https://github.com/itswl/hookstack && cd hookstack
-docker compose up -d --build      # relay :8100 · judge :8200 · probe :8088
-bash scripts/demo.sh              # the loop end to end, for $0
+docker compose up -d --build      # relay :8100 · judge :8200 · probe :8088 · the door :8400
+bash scripts/demo.sh              # the loop end to end, for $0, an agent on the controls included
 bash scripts/stack-smoke.sh       # or the whole smoke check
 ```
 
@@ -256,7 +307,7 @@ open http://127.0.0.1:8088/ui
 ```
 
 `<service>/deploy/docker-compose.yml` runs one service on its own, and
-`deploy/docker-compose.yml` runs all three with real credentials. Both are run
+`deploy/docker-compose.yml` runs all four with real credentials. Both are run
 from the repository root with `docker compose --env-file .env -f <file> up -d --build`.
 
 ## The loops that tighten
@@ -269,7 +320,9 @@ Four feedback loops are what the stack is for:
 - **Judgement quality.** A golden set of labelled production incidents replays through the judge's prompt on every deploy; a prompt that under-calls one does not ship.
 
 Where a loop needs a person who never comes, patrols infer the answer and file
-it marked as inferred.
+it marked as inferred; and since 2026-11-30 an agent may answer it for real,
+where a person has put that grant at `enforce` — under its own name, which a
+person can take back at any rung.
 
 ## Where this stands
 
@@ -282,7 +335,12 @@ three nodes of a test cluster, with the credential mounted on the work node for
 that run and taken off afterwards
 ([how it went](docs/deployments.md#the-first-real-write)). The other way to
 change a system, an investigator's proposed procedure run from an approve
-button, has so far run only in rehearsal.
+button, has so far run only in rehearsal. The operator's door runs from source
+and is verified end to end by the stack smoke — an agent made in shadow, one
+grant raised, a ruling standing on the node and on the pipe, a hand-over
+reaching people, and the human path unchanged beside it. The pictures above
+are from that stack, on the rehearsal. No agent has yet worked a live queue
+through it, and the published quickstart gains the door at the next release.
 
 ## Where this sits in an AI-native SDLC
 

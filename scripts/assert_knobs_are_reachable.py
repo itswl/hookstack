@@ -51,11 +51,12 @@ SETTINGS = (
     ("hookrelay", "hookrelay/hookrelay/app.py"),
     ("hookrelay", "hookrelay/hookrelay/__main__.py"),
     ("hookjudge", "hookjudge/hookjudge/settings.py"),
+    ("hookstack", "hookstack/hookstack/settings.py"),
 )
 
-ENV_NAME = re.compile(r'"((?:HOOKPROBE|HOOKRELAY|HOOKJUDGE)_[A-Z0-9_]+)"')
+ENV_NAME = re.compile(r'"((?:HOOKPROBE|HOOKRELAY|HOOKJUDGE|HOOKSTACK)_[A-Z0-9_]+)"')
 # In a compose the name appears bare (`HOOKPROBE_X: ${HOOKPROBE_X:-}`), not quoted.
-COMPOSE_NAME = re.compile(r"((?:HOOKPROBE|HOOKRELAY|HOOKJUDGE)_[A-Z0-9_]+)")
+COMPOSE_NAME = re.compile(r"((?:HOOKPROBE|HOOKRELAY|HOOKJUDGE|HOOKSTACK)_[A-Z0-9_]+)")
 
 # Names the code reads that an operator is NOT meant to set through a compose.
 # Each needs a reason, and "we forgot" is not one of them — that is the finding
@@ -67,7 +68,7 @@ COMPOSE_NAME = re.compile(r"((?:HOOKPROBE|HOOKRELAY|HOOKJUDGE)_[A-Z0-9_]+)")
 # verified-looking number it had checked on one page of three. A parse that
 # returns fewer names than this is a parse that has lost the file, and it fails
 # loudly rather than passing on a short list.
-FLOOR = {"hookprobe": 60, "hookrelay": 18, "hookjudge": 20}
+FLOOR = {"hookprobe": 60, "hookrelay": 18, "hookjudge": 20, "hookstack": 20}
 
 # Knobs that are per NODE, not per stack. "Reachable from a compose" is the
 # wrong question for these: on 2026-09-22 HOOKPROBE_ALARM_URL was passed to

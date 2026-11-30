@@ -31,8 +31,8 @@ Read in this order for the judgement, not to summarise it back:
 
 - `AGENTS.md` — every rule there was paid for once
 - `SECURITY.md` — vulnerabilities go through the private door, never a public issue
-- `CONTRIBUTING.md` — the three services, each with its own gate
-- `docs/releasing.md` — one release is one tag, four images, and a digest-pinned quickstart
+- `CONTRIBUTING.md` — the four services, each with its own gate
+- `docs/releasing.md` — one release is one tag, five images, and a digest-pinned quickstart
 - `docs/containment.md` — the measuring stick for a security report: which boundary, what it promises to stop, what it does not
 - the header of `scripts/gate.sh` — the one entry point; it delegates, it never replicates a check
 - the three newest notes in `.agents/notes/implemented/` — the last batch of decisions
@@ -253,7 +253,7 @@ into #63.
 
 | The bot's PR | How to handle it |
 | --- | --- |
-| pip group (one per service) | Close it, fold the bumps into one `deps:` PR, regenerate locks with `scripts/relock.sh` |
+| pip group (one per service, the door's included) | Close it, fold the bumps into one `deps:` PR, regenerate locks with `scripts/relock.sh` |
 | Docker base image (a patch within the same major) | Its own small PR changing the Dockerfile tag; run that service's gate plus `docker build`; merge under L2 when green |
 | Actions versions | Its own small PR; workflow changes are a red line, so **report it and let a person look**, unless this round has a written authorisation |
 | Major bump / SDK / new dependency | L3. Leave the bot's PR open, write it into "Needs you" |
@@ -272,7 +272,7 @@ cd ../steward-$(date +%F)
    (`pip install -r requirements.lock`), then move **only the bot's named
    packages** to the bot's versions (pins follow the bot; a named floor takes
    that package's newest) and run its gate:
-   `cd hookrelay && bash scripts/gate.sh` (same for hookjudge, hookprobe).
+   `cd hookrelay && bash scripts/gate.sh` (same for hookjudge, hookprobe, hookstack).
    Not a fresh `pip install -r requirements.txt`: measured 2026-11-27, that
    moves 31/31/40 unrelated transitive pins — the versions the images ship —
    and pulls whatever SDK is newest. Taking every pin to its newest is a round
