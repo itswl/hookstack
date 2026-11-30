@@ -45,15 +45,16 @@
 # keep busy for seconds; 0.8.0 is the first whose judge takes the in-flight cap
 # and the opt-in dollar ceiling set below, and whose investigator refuses an
 # unsigned approve, which is why the pipe and the investigator both carry the
-# action secret. This file needs all of that, so it cannot point at anything
-# older than 0.8.0; it points at 0.11.2, the 0.11.0 family on Python 3.15 with
-# every dependency at its newest, because a stranger should start on the newest.
+# action secret; 0.12.0 is the first with a fifth image, the operator's door
+# (`hookstack`, the last service below), where an agent takes the controls
+# beside people, on a leash. This file needs all of that, so it cannot point at
+# anything older than 0.12.0, and that is where it points.
 
 name: hookstack
 
 services:
   hookrelay:
-    image: ghcr.io/itswl/hookrelay:0.11.2@sha256:4393357bb111146539803256e9c40ba645cf963b03c8404fd386a11e059900f9
+    image: ghcr.io/itswl/hookrelay:0.12.0@sha256:d6bec6d20d57b03cf4cdfd24e5d0373eb1fdc2c9df487b12a88a0e64745cefca
     container_name: hs-hookrelay
     restart: unless-stopped
     environment:
@@ -93,6 +94,12 @@ services:
       # buttons, so no report card there ever carried one — see
       # .agents/notes/proposed/2026-09-28-pilot-zero-read-back-and-the-order-of-the-next-ninety-days.md.
       HOOKPROBE_ACTION_URL: ${HOOKPROBE_ACTION_URL:-http://hookprobe:8088/hooks/action}
+      # The operator's door below makes its writes at this pipe with the admin
+      # key, and signs what an agent hands to people with the second value: the
+      # baked config's `operator` source verifies with it. Demo values on a port
+      # bound to loopback; real secrets anywhere it is reachable.
+      HOOKRELAY_ADMIN_TOKEN: ${HOOKRELAY_ADMIN_TOKEN:-demo-admin-secret}
+      HOOKSTACK_SIGNAL_SECRET: ${HOOKSTACK_SIGNAL_SECRET:-demo-operator-secret}
     ports:
       - "127.0.0.1:8100:8100"
     volumes:
@@ -101,7 +108,7 @@ services:
       - sink
 
   hookjudge:
-    image: ghcr.io/itswl/hookjudge:0.11.2@sha256:22abb7ca95ee7adcf37c023af3d5d2ed0df58fd1b8cd3a1550ad9286fcc0485a
+    image: ghcr.io/itswl/hookjudge:0.12.0@sha256:9aebd2efc744c81d302cc89ec5502123215dc1ed746b0325e8b8b47cfd472480
     container_name: hs-hookjudge
     restart: unless-stopped
     environment:
@@ -134,7 +141,7 @@ services:
   # operator would actually have received. It runs from the pipe's own image
   # because that image now carries it — one fewer thing to pull, and no mount.
   sink:
-    image: ghcr.io/itswl/hookrelay:0.11.2@sha256:4393357bb111146539803256e9c40ba645cf963b03c8404fd386a11e059900f9
+    image: ghcr.io/itswl/hookrelay:0.12.0@sha256:d6bec6d20d57b03cf4cdfd24e5d0373eb1fdc2c9df487b12a88a0e64745cefca
     container_name: hs-sink
     restart: unless-stopped
     command: ["python", "-u", "/app/examples/sink.py"]
@@ -147,7 +154,7 @@ services:
   # exactly the hop a real deployment makes to a custom bot's incoming URL.
   # `ops-feishu` in the baked config is `type: bridge` and points here.
   lark-bridge:
-    image: ghcr.io/itswl/lark-bridge:0.11.2@sha256:f032471b92b2aa3fc088e836b95edfa9bd7a4b7ed9402ae09873075f28308709
+    image: ghcr.io/itswl/lark-bridge:0.12.0@sha256:d220f7c0670452f84c519eb44e481641d31b869e32116750e9acd414a0b7d4fb
     container_name: hs-lark-bridge
     restart: unless-stopped
     environment:
@@ -165,7 +172,7 @@ services:
   # not a model: it reports itself as `stub-4o-mini`. Point the judge's AI vars
   # at a real provider and this stops being used.
   stub-ai:
-    image: ghcr.io/itswl/hookjudge:0.11.2@sha256:22abb7ca95ee7adcf37c023af3d5d2ed0df58fd1b8cd3a1550ad9286fcc0485a
+    image: ghcr.io/itswl/hookjudge:0.12.0@sha256:9aebd2efc744c81d302cc89ec5502123215dc1ed746b0325e8b8b47cfd472480
     container_name: hs-stub-ai
     restart: unless-stopped
     command: ["python", "-u", "/app/examples/stub_ai.py"]
@@ -177,7 +184,7 @@ services:
   # pipe to the same channels; the disk alert in demo.sh also proposes a
   # two-step procedure the approve button runs against the allowlist below.
   hookprobe:
-    image: ghcr.io/itswl/hookprobe:0.11.2@sha256:24946b4338e89bb2e19a5cd02543bb5de7da7a8cc8dee8a9cd5dafd8c5e0c3d7
+    image: ghcr.io/itswl/hookprobe:0.12.0@sha256:f25a68596f6de40945240804c0fff2d685be969ccfa0ef9458024d137d499540
     container_name: hs-hookprobe
     restart: unless-stopped
     # The agent executes arbitrary bash, so the container is bounded even in a
@@ -226,7 +233,51 @@ services:
     volumes:
       - probe-data:/data
 
+  # The operator's door: one address, one token and one vocabulary for an agent
+  # that operates the stack — beside the people, who keep everything they had
+  # and the last word. A person makes an agent and sets each grant at a rung;
+  # `scripts/demo.sh` ends by doing exactly that. docs/agents.md is the page.
+  hookstack:
+    image: ghcr.io/itswl/hookstack:0.12.0@sha256:e07fbdcc1e7ac11e4c55453a022daa4edb876b0298072692fb0b35112dc4b147
+    container_name: hs-hookstack
+    restart: unless-stopped
+    mem_limit: 256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOOKSTACK_HOST: 0.0.0.0
+      HOOKSTACK_PORT: 8400
+      HOOKSTACK_DB: /data/hookstack.db
+      # A person's two keys. Empty, the reads are open like the boards; the
+      # admin key is the leash. A demo value so the demo needs no setup.
+      HOOKSTACK_READ_TOKEN: ${HOOKSTACK_READ_TOKEN:-}
+      HOOKSTACK_ADMIN_TOKEN: ${HOOKSTACK_ADMIN_TOKEN:-demo-admin-secret}
+      # The three services, and the tokens their own doors ask for. The door
+      # holds them: an agent holds one token, for one door, and never a service's.
+      HOOKSTACK_RELAY_URL: http://hookrelay:8100
+      HOOKSTACK_RELAY_READ_TOKEN: ${HOOKRELAY_READ_TOKEN:-}
+      HOOKSTACK_RELAY_ADMIN_TOKEN: ${HOOKRELAY_ADMIN_TOKEN:-demo-admin-secret}
+      HOOKSTACK_JUDGE_URL: http://hookjudge:8200
+      HOOKSTACK_JUDGE_READ_TOKEN: ${HOOKJUDGE_READ_TOKEN:-}
+      HOOKSTACK_NODES: probe=http://hookprobe:8088
+      HOOKSTACK_NODE_TOKEN: ${HOOKPROBE_TOKEN:-quickstart-token}
+      # Where what an agent hands to people enters the pipe, and the secret the
+      # pipe's `operator` source verifies it with (the pipe above has the pair).
+      HOOKSTACK_SIGNAL_URL: http://hookrelay:8100/hook/operator
+      HOOKSTACK_SIGNAL_SECRET: ${HOOKSTACK_SIGNAL_SECRET:-demo-operator-secret}
+      HOOKSTACK_BOARD_URL: ${HOOKSTACK_BOARD_URL:-http://127.0.0.1:8100}
+    ports:
+      - "127.0.0.1:8400:8400"
+    volumes:
+      - door-data:/data
+    depends_on:
+      - hookrelay
+      - hookjudge
+      - hookprobe
+
 volumes:
   relay-data:
   judge-data:
   probe-data:
+  door-data:
