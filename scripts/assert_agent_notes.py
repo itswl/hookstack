@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 BUCKETS = ("proposed", "implemented", "rejected", "archived")
-SCOPES = ("hookrelay", "hookjudge", "hookprobe", "stack")
+SCOPES = ("hookrelay", "hookjudge", "hookprobe", "hookstack", "stack")
 SECTIONS = ("## Decision", "## Why", "## Consequences")
 FILENAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 

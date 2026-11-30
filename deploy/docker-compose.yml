@@ -1,4 +1,4 @@
-# The three services together, for real — no stub model, no sink. The compose
+# The four services together, for real — no stub model, no sink. The compose
 # at the repo root is the self-contained demo; this file is the family with
 # its own credentials. Run from the repo root:
 #
@@ -25,10 +25,30 @@
 #   HOOKJUDGE_AI_*              optional — empty means every event walks the
 #                               free routes down to the rule floor
 #   ANTHROPIC_API_KEY=...       or the Anthropic-dialect trio + model aliases
+#   HOOKSTACK_ADMIN_TOKEN=...   the leash: a person's key for making agents and
+#                               putting each of their grants at a rung
+#   HOOKSTACK_SIGNAL_SECRET=... the signature on what an agent hands to people.
+#                               Your pipe config needs an `operator` source
+#                               whose secret is this same value — the shape is
+#                               in hookrelay/examples/stack.yaml — or nothing
+#                               an agent hands over can enter the pipe
+#   HOOKRELAY_ADMIN_TOKEN=...   optional. The pipe's admin doors, which the
+#                               operator's door works through: silences,
+#                               retries, and the ledger every press is written
+#                               to. Empty keeps them closed, as they were
+#                               before this file had a fourth service, and the
+#                               door refuses those writes by name
+#   HOOKJUDGE_READ_TOKEN=...    optional. Set on the judge AND here, it opens
+#                               the judge's label and ruling doors to the
+#                               operator's door; empty, it refuses those too
+#   HOOKSTACK_BOARD_URL=...     optional. The pipe's board as YOUR browser
+#                               reaches it; every hand-over card links to it
 #
 # Ports are asymmetric on purpose: only the pipe faces the outside world;
-# the judge's and the investigator's admin pages stay on loopback for ssh
-# tunnels. Inside the network everyone reaches everyone by DNS name.
+# the judge's, the investigator's and the operator's door stay on loopback for
+# ssh tunnels. Inside the network everyone reaches everyone by DNS name. An
+# agent that is not on this host reaches the door the way you reach a board:
+# a tunnel, or a proxy you put in front of the one port, with its own token.
 
 name: hookstack-family
 
@@ -46,6 +66,10 @@ services:
       HOOKRELAY_PLUGINS: /data/plugins
       # Where an escalation route delivers, if your config references it.
       HOOKPROBE_EVENT_URL: ${HOOKPROBE_EVENT_URL:-http://hookprobe:8088/hooks/event}
+      # The admin doors, which the operator's door (below) works through.
+      # Empty keeps them closed; the door then refuses a silence or a retry by
+      # name and says this is the knob that opens it.
+      HOOKRELAY_ADMIN_TOKEN: ${HOOKRELAY_ADMIN_TOKEN:-}
     volumes:
       - ${HOOKRELAY_CONFIG_FILE:?path to your config.yaml — sources, routes, channels}:/etc/hookrelay/config.yaml:ro
       - relay-data:/data
@@ -221,7 +245,52 @@ services:
     depends_on:
       - hookrelay
 
+  # The operator's door (hookstack/README.md, docs/agents.md): one address and
+  # one token over the three services' own doors, so an agent can work the
+  # queue under grants a person set — and a person keeps every path they had.
+  # It holds a copy of each service's token: the PAIRS must agree, which is why
+  # each line below names the variable its service reads. It is told about one
+  # investigator node, `probe`; add a line to HOOKSTACK_NODES for each more.
+  hookstack:
+    build: ../hookstack
+    image: hookstack:latest
+    container_name: hookstack
+    environment:
+      HOOKSTACK_HOST: 0.0.0.0
+      HOOKSTACK_PORT: 8400
+      HOOKSTACK_DB: /data/hookstack.db
+      # The leash. Required: with no admin key nobody can make an agent, and a
+      # door that cannot be leashed is a door nobody should hand out.
+      HOOKSTACK_ADMIN_TOKEN: ${HOOKSTACK_ADMIN_TOKEN:?set HOOKSTACK_ADMIN_TOKEN in .env}
+      # Reads are open on loopback here, like the judge's. Set a token if the
+      # port is proxied.
+      HOOKSTACK_READ_TOKEN: ${HOOKSTACK_READ_TOKEN:-}
+      HOOKSTACK_RELAY_URL: http://hookrelay:8100
+      HOOKSTACK_RELAY_READ_TOKEN: ${HOOKRELAY_READ_TOKEN:-}
+      HOOKSTACK_RELAY_ADMIN_TOKEN: ${HOOKRELAY_ADMIN_TOKEN:-}
+      HOOKSTACK_JUDGE_URL: http://hookjudge:8200
+      HOOKSTACK_JUDGE_READ_TOKEN: ${HOOKJUDGE_READ_TOKEN:-}
+      HOOKSTACK_NODES: probe=http://hookprobe:8088
+      HOOKSTACK_NODE_TOKEN_PROBE: ${HOOKPROBE_TOKEN:?set HOOKPROBE_TOKEN in .env}
+      # Where what an agent hands to people enters the pipe. Required: unsigned,
+      # anyone on this network could post a card in an agent's name.
+      HOOKSTACK_SIGNAL_URL: http://hookrelay:8100/hook/operator
+      HOOKSTACK_SIGNAL_SECRET: ${HOOKSTACK_SIGNAL_SECRET:?set HOOKSTACK_SIGNAL_SECRET in .env}
+      HOOKSTACK_BOARD_URL: ${HOOKSTACK_BOARD_URL:-}
+      HOOKSTACK_RETENTION_DAYS: ${HOOKSTACK_RETENTION_DAYS:-90}
+      HOOKSTACK_ACTION_RATE_PER_MINUTE: ${HOOKSTACK_ACTION_RATE_PER_MINUTE:-60}
+    volumes:
+      - door-data:/data
+    ports:
+      - "127.0.0.1:8400:8400"
+    restart: unless-stopped
+    depends_on:
+      - hookrelay
+      - hookjudge
+      - hookprobe
+
 volumes:
   relay-data:
   judge-data:
   probe-data:
+  door-data:

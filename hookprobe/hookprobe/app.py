@@ -45,6 +45,7 @@ from fastapi.staticfiles import StaticFiles
 
 from hookprobe import (
     __version__,
+    actors,
     audit,
     automation,
     describe,
@@ -181,6 +182,10 @@ def _summary(run: Run, price: Callable[[Any], float | None] | None = None) -> di
         "ruled_by": run.ruled_by,
         "ruled_at": run.ruled_at,
         "inferred": run.ruled_by.startswith(INFERRED_BY_PREFIX),
+        # And whether an operator AGENT ruled it (docs/agents.md): a real
+        # operator's answer, by a non-person. Read beside `inferred` wherever
+        # "a person said" is the question — neither flag set means a person.
+        "ruled_by_agent": actors.is_agent(run.ruled_by),
         # How often the posture refused this session, summed over its turns.
         # On the SUMMARY and not only the detail, for the reason the ruling is:
         # a number recorded where nobody looks is a number nobody acts on, and
@@ -415,16 +420,22 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
         can report the CONSEQUENCE synchronously — "withdrew the runbook this run
         taught" — which is the payoff that makes pressing worth the click.
 
-        `{ruling: "useful"|"useless"|"clear"}`.
+        `{ruling: "useful"|"useless"|"clear", by: "<who>", why: "<one sentence>"}`.
+        `by` is who ruled — the operator's door names an agent `agent:<name>` —
+        and `why` is filed beside the ruling, for whoever reads the worth column.
         """
         want = str(payload.get("ruling") or "")
         by = str(payload.get("by") or "operator")
         try:
-            _run, reconsidered = service.record_ruling(session_key, "" if want == "clear" else want, actor=by)
+            _run, reconsidered = service.record_ruling(
+                session_key, "" if want == "clear" else want, actor=by, why=str(payload.get("why") or "")[:400]
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"ruling": want, "consequence": events._consequence(reconsidered)}
 
     @app.post("/v1/runs/rulings", dependencies=[Depends(require_token)])
@@ -460,16 +471,21 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
                 except ValueError:
                     results["rejected"].append({"sessionKey": key, "reason": "the ruling was refused"})
                     continue
+                except PermissionError as exc:
+                    results["rejected"].append({"sessionKey": key, "reason": str(exc)})
+                    continue
                 except LookupError:
                     results["unknown"].append(str(key))
                     continue
                 results["filed"].append(str(key))
-        investigations, useful, useless, inferred = service.window_rulings()
+        investigations, useful, useless, inferred, by_agents = service.window_rulings()
         results["window"] = {
             "investigations": investigations,
             "useful": useful,
             "useless": useless,
             "inferred": inferred,
+            # Ruled by an operator agent, apart for the reason `inferred` is.
+            "by_agents": by_agents,
         }
         return results
 
@@ -513,7 +529,8 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
         return {
             "title": title,
             "verdict": verdict,
-            "ruled_by": f"{rulings.OPERATOR_PREFIX}:{by}",
+            # `operator:<by>` for a person, `agent:<name>` for an agent.
+            "ruled_by": rulings.author(by),
             "identity": row["identity"],
             "standing": current is not None and current.get("verdict") == verdict,
             "ttl_days": settings.ruling_ttl_days,
@@ -608,7 +625,7 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
             "finished_at": run.finished_at,
             "cost_usd": run.cost_usd,
             "meta": run.meta,
-            "ruling": {"verdict": run.ruling, "by": run.ruled_by, "at": run.ruled_at},
+            "ruling": {"verdict": run.ruling, "by": run.ruled_by, "at": run.ruled_at, "why": run.ruled_why},
             "posture": (run.inputs or {}).get("posture"),
             # The startup measurement behind that declaration, as it stood most recently.
             "startup_posture": posture.read(settings.workdir),
@@ -757,7 +774,7 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
         return {"status": "stopping", "sessionKey": run.session_key}
 
     @app.post("/v1/runs/{session_key}/handoff", dependencies=[Depends(require_token)])
-    async def run_handoff(session_key: str) -> dict[str, Any]:
+    async def run_handoff(session_key: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         """Hand this run's report to the pipe, for whichever node the operator
         wired that door to.
 
@@ -767,12 +784,18 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
 
         409 rather than 200 for a run that is still moving or produced nothing:
         an empty handoff is a paid run started on nothing at all.
+
+        `{by: ...}` is who read it — a person's word for themselves, or
+        `agent:<name>` for an operator agent the door admits (docs/agents.md).
+        Absent, the run says "console", as it always has.
         """
         run = service.get(session_key)
         if run is None:
             raise HTTPException(status_code=404, detail="session not found")
         try:
-            sent = await asyncio.to_thread(service.hand_off, run, actor="console")
+            sent = await asyncio.to_thread(
+                service.hand_off, run, actor=str((payload or {}).get("by") or "console")[:120]
+            )
         except handoff.NotConfigured as exc:
             raise HTTPException(status_code=501, detail=str(exc)) from exc
         except handoff.NotFinished as exc:
@@ -979,6 +1002,25 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
             # Computed here, where the board and the smoke read it, from the
             # same function the work board verifies with.
             row["outcome"], row["outcome_reason"] = remediation.outcome(row, now)
+            # And the one refusal that needs the operator's files to answer:
+            # why `approve` would turn this press back, from the gates it can
+            # see — the allowlist above all, which until now spoke only at the
+            # click. The same checks `approve` takes, read without acting, so a
+            # button is not offered where it cannot work and an operator working
+            # through the door (docs/agents.md) learns what a press would be told.
+            row["refusal"] = (
+                remediation.refusal(
+                    row,
+                    rows=rows,
+                    allowlist=settings.remediation_allowlist,
+                    high_risk_allowlist=settings.remediation_high_risk_allowlist,
+                    at=service.proposal_cursor(str(row.get("id") or "")),
+                    cooldown=settings.remediation_cooldown_seconds,
+                    now=now,
+                )
+                if row.get("status") == "proposed"
+                else ""
+            )
         return {"proposals": rows}
 
     @app.post("/v1/remediations/{proposal_id}/approve", dependencies=[Depends(require_token)])
@@ -1014,10 +1056,12 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
         return {"approved": True, "id": row["id"], "status": row["status"]}
 
     @app.post("/v1/remediations/{proposal_id}/reject", dependencies=[Depends(require_token)])
-    async def remediation_reject(proposal_id: str) -> dict[str, Any]:
-        """Refuse a parked proposal; it keeps its file, marked rejected."""
+    async def remediation_reject(proposal_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Refuse a parked proposal; it keeps its file, marked rejected — and,
+        like the approve beside it, saying who refused (`{by: ...}`; absent
+        leaves the row as it has always read)."""
         try:
-            row = service.reject_remediation(proposal_id)
+            row = service.reject_remediation(proposal_id, actor=str((payload or {}).get("by") or ""))
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:

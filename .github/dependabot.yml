@@ -28,7 +28,7 @@ updates:
     commit-message:
       prefix: chore(actions)
 
-  # One entry per service: the three requirements.txt files are separate on
+  # One entry per service: the four requirements.txt files are separate on
   # purpose — each is its own venv, its own gate, its own image — so a bump that
   # breaks one must be reviewable without dragging the other two along.
   - package-ecosystem: pip
@@ -70,6 +70,16 @@ updates:
     commit-message:
       prefix: chore(hookprobe)
 
+  - package-ecosystem: pip
+    directory: "/hookstack"
+    schedule:
+      interval: weekly
+    groups:
+      hookstack-deps:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore(hookstack)
+
   # The base images were the one thing nothing nagged: python:3.14-slim /
   # python:3.12-slim / node:22-alpine drift silently, and a base with a fixed
   # CVE never arrives without someone bumping the tag. One entry per Dockerfile,
@@ -97,3 +107,10 @@ updates:
       interval: weekly
     commit-message:
       prefix: chore(hookprobe)
+
+  - package-ecosystem: docker
+    directory: "/hookstack"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(hookstack)

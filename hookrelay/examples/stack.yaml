@@ -2,6 +2,7 @@
 #
 #   upstream ──► /hook/inbound | /hook/alertmanager ──► hookjudge
 #   sink ◄── /hook/judge-notify ◄── hookjudge
+#   an agent's hand-over ──► /hook/operator ──► the channels people read
 #
 # Secrets are empty on purpose: this is a private docker network, and a local
 # trial should not need key management to show you the shape of the thing.
@@ -84,6 +85,25 @@ sources:
       # chain; a door written for an older investigator keeps working.
       correlation_id: "{meta.event_id}"
 
+  # The operator's door (the `hookstack` service): what an AGENT hands to people
+  # enters here, exactly as anything else that needs a person does — in through
+  # the pipe, out along its routes, with its retries, its dead letters and its
+  # ledger row. The door speaks the same PROCESSED-EVENT dialect as the judge
+  # and the investigator, so any `payload: processed` channel dresses a
+  # hand-over without knowing who wrote it, and which chat hears it stays here.
+  # `correlation_id` joins the card to the chain of the alert it is about.
+  # Signed, unlike the doors above it: this is a door a credential outside the
+  # pipe opens, so the demo gives both ends the same demo value through compose.
+  - name: operator
+    secret: ${HOOKSTACK_SIGNAL_SECRET}
+    title: "{meta.alert_name}"
+    body: "{analysis.summary}"
+    level: "{meta.importance}"
+    fields:
+      correlation_id: "{meta.correlation_id}"
+      actor: "{meta.actor}"
+      kind: "{analysis.event_type}"
+
 channels:
   - name: to-judge
     type: generic
@@ -156,6 +176,15 @@ routes:
     source: judge-notify
     send_to: [ops-feishu, ops-dingtalk]
     priority: 100
+    stop: true
+
+  # What an agent hands to people goes to the channels and stops here, for the
+  # same reason as the two above: to-brain matches "*", and a hand-over judged
+  # again would be a new alert about an alert.
+  - name: operator-out
+    source: operator
+    send_to: [ops-feishu, ops-dingtalk]
+    priority: 112
     stop: true
 
   # Escalation: the real front doors ALSO copy every event to the

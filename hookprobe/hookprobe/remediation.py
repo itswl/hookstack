@@ -800,7 +800,10 @@ def approve(
     return row
 
 
-def reject(workdir: Path, proposal_id: str) -> dict[str, Any]:
+def reject(workdir: Path, proposal_id: str, *, actor: str = "") -> dict[str, Any]:
+    """Refuse a proposal. `actor` is who, recorded as `approve` records it — the
+    row answered "who approved" for its whole life and "who refused" not at all,
+    which mattered the day an agent could do either (docs/agents.md)."""
     row = load(workdir, proposal_id)
     if row is None:
         raise LookupError("no such proposal")
@@ -808,9 +811,58 @@ def reject(workdir: Path, proposal_id: str) -> dict[str, Any]:
         raise ValueError(f"proposal is {row.get('status')}, not proposed")
     row["status"] = "rejected"
     row["resolved_at"] = round(time.time(), 3)
+    if actor:
+        row["rejected_by"] = actor[:120]
     save(workdir, row)
-    automation.record(workdir, "remediation", proposal_id, "dismissed")
+    automation.record(workdir, "remediation", proposal_id, "dismissed", **({"actor": actor[:120]} if actor else {}))
     return row
+
+
+def refusal(
+    row: dict[str, Any],
+    *,
+    rows: list[dict[str, Any]],
+    allowlist: Path | None,
+    high_risk_allowlist: Path | None = None,
+    at: dict[str, Any] | None = None,
+    cooldown: int = COOLDOWN_SECONDS,
+    now: float | None = None,
+) -> str:
+    """Why `approve` would refuse this row right now, or "" when the gates it can see would not.
+
+    The READ side of the approval gate: the same five checks, in the order
+    `approve` takes them — the status, the condition's cursor, the window, each
+    step against the operator's two files, the cooldown — and it changes
+    nothing. (`approve` RETIRES a proposal whose condition moved; a listing must
+    never do that, so here the same fact is only a reason.) What it buys is that
+    nobody is offered a press that cannot work: the console's list can say so
+    before its button is drawn, and an operator working through the door
+    (docs/agents.md) reads it where a run-then-undo could not exist, as what a
+    `shadow` grant's press would have been told.
+
+    What it does NOT know: whether a press names the proposal as it stands —
+    `read_hash` is a fact about the presser, not the row. A refusal named here is
+    a refusal `approve` will give; the absence of one is everything the gates
+    can see. `tests/test_remediation.py` holds the two together.
+    """
+    if str(row.get("status") or "") != "proposed":
+        return f"proposal is {row.get('status')}, not proposed"
+    change = moved(row.get("cursor") or {}, at or {})
+    if change:
+        return change
+    now = time.time() if now is None else now
+    if stale(row, now):
+        return (
+            f"proposed {(now - float(row.get('created_at') or 0.0)) / 3600:.0f}h ago, "
+            f"past the {APPROVAL_WINDOW_SECONDS // 3600}h window"
+        )
+    patterns = allowlist_patterns(allowlist)
+    high_risk = allowlist_patterns(high_risk_allowlist)
+    for step in row.get("steps", []):
+        reason = step_deny_reason(step, patterns, high_risk)
+        if reason is not None:
+            return f"step '{step.get('action')}': {reason}"
+    return cooling(row, rows, window=cooldown, now=now)
 
 
 # What an approved command is allowed to see. An ALLOWLIST, not a scrub, and
