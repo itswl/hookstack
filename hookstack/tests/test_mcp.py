@@ -339,3 +339,13 @@ async def test_the_guide_and_the_procedures_are_resources_and_prompts(rig: Any) 
     assert "## Given" not in plain
     unknown = await _rpc(rig, token, "prompts/get", {"name": "fly"})
     assert unknown["error"]["code"] == -32602 and "no prompt 'fly'" in unknown["error"]["message"]
+
+    # A name is the caller's to spell, and no spelling walks out of the
+    # procedures: the guide one level up and the package two levels up are real
+    # files, and each of these is "no such", over the protocol as in the module.
+    for uri in ("hookstack://skills/../guide", "hookstack://skills/../../app", "hookstack://skills//etc/passwd"):
+        refused = await _rpc(rig, token, "resources/read", {"uri": uri})
+        assert refused["error"]["code"] == -32602 and "no resource" in refused["error"]["message"], uri
+    for name in ("../guide", "../../app", "work-the-queue.md"):
+        refused = await _rpc(rig, token, "prompts/get", {"name": name})
+        assert refused["error"]["code"] == -32602 and "no prompt" in refused["error"]["message"], name

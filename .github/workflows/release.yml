@@ -1,7 +1,7 @@
 name: release
 
 # Images on tag push, and only then: `main` is a development line, a tag is a
-# statement that the three gates were green together. Both architectures,
+# statement that every component's gate was green together. Both architectures,
 # because the reference deployment itself runs on arm64.
 on:
   push:
@@ -47,7 +47,7 @@ jobs:
     strategy:
       matrix:
         # Each service gates on the interpreter its own image ships, which is
-        # why this carries a version per service rather than one for all three:
+        # why this carries a version per service rather than one for all of them:
         # a gate that passes on a Python nobody deploys has proved less than it
         # looks like. Keep each entry equal to that service's Dockerfile FROM;
         # scripts/assert_python_pins.py reads both files and fails on the
@@ -189,7 +189,7 @@ jobs:
   # The tag already cuts a release in every place that matters except one:
   # the Releases page, which stayed empty because this workflow only moved
   # images. generate-notes writes the changelog from the commits since the
-  # previous tag, so the page records what shipped alongside the four image
+  # previous tag, so the page records what shipped alongside the image
   # tags. After promote, because a page saying "shipped" while `:latest`
   # still points at the previous version would be the split stack again,
   # this time in prose. Re-runs are safe: an existing release is untouched.

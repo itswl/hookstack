@@ -29,12 +29,12 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 120
-# py312 across all three services, and equal to the floor above: the image
+# py312 across every service, and equal to the floor above: the image
 # ships 3.12, so a rule set aimed at an older Python only hides idioms this
 # code may already use.
 target-version = "py312"
 
-# One rule set across all three services, so a file reads the same wherever it
+# One rule set across every service, so a file reads the same wherever it
 # lives: pycodestyle, pyflakes, import order, pyupgrade, bugbear, simplify.
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

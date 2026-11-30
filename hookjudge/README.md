@@ -290,7 +290,7 @@ verdict free, and a duplicate card is cheaper than a disappearance.
 Prometheus can scrape with either.
 
 **One token, two semantics.** With no token configured the reads stay open: that
-is deliberate dev mode across all three services, and `/status` on a laptop
+is deliberate dev mode across every service here, and `/status` on a laptop
 should not need a credential. The label write and the bulk export answer **403**
 instead — an unconfigured mutating endpoint disables itself rather than opening,
 because otherwise the most locked-down deployment (no token set, nothing meant

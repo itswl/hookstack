@@ -81,9 +81,11 @@ jobs:
           test -n "$token"
           curl -sf http://127.0.0.1:8400/v1/ops/whoami -H "Authorization: Bearer $token" | tee /tmp/who.json
           grep -q '"actor": *"agent:ci"' /tmp/who.json
-          # And the CLI the image carries, as an MCP client's stdio server.
+          # And the CLI the image carries, as an MCP client's stdio server. Its
+          # answer is the same envelope inside the protocol's text, printed with
+          # spaces — so it is read as JSON, not grepped for one spacing.
           echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}' \
             | docker exec -i -e HOOKSTACK_URL=http://127.0.0.1:8400 -e HOOKSTACK_AGENT_TOKEN="$token" \
                 door python -m hookstack mcp | tee /tmp/mcp.json
-          grep -q '"actor":"agent:ci"' /tmp/mcp.json
+          python3 -c 'import json; m = json.load(open("/tmp/mcp.json")); a = json.loads(m["result"]["content"][0]["text"]); raise SystemExit(0 if a["result"]["actor"] == "agent:ci" else "not the agent: " + str(a["result"].get("actor")))'
           docker logs door | tail -20
