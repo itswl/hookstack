@@ -20,7 +20,7 @@ gains the same door, and keeps the last word.**
 | | an agent | a person |
 | --- | --- | --- |
 | how they are known | `agent:<name>`, earned from a token | their own name, or an opaque chat id |
-| what they may do | eight grants, each at a rung a person set | everything, with the admin key |
+| what they may do | grants, each at a rung a person set | everything, with the admin key |
 | what they cannot do | make, grant or revoke an agent; overrule a person; reach a write door except through an operation | act under the `agent:` prefix |
 | where it is written down | the door's record, the pipe's ledger as an agent's press, each service's own record apart from people's | exactly where it always was |
 
@@ -35,10 +35,11 @@ service already records, now with an agent's name in it.
 reissuable, revocable, and looked up on every request. An agent holds ONE
 token, for ONE door; it never sees a service's.
 
-**A grant at a rung.** A service's token is all-or-nothing. An agent's is
-eight grants — `silence`, `deliver`, `rule`, `approve`, `handoff`,
-`investigate`, `memory`, `escalate` — and each stands at `off`, `shadow`
-(checked and recorded, not done) or `enforce`. The rung comes from the bearer,
+**A grant at a rung.** A service's token is all-or-nothing. An agent's is a
+set of grants — `silence`, `deliver`, `rule`, `approve`, `handoff`,
+`investigate`, `memory`, `escalate`, and `route`, which no role starts with —
+and each stands at `off`, `shadow` (checked and recorded, not done) or
+`enforce`. The rung comes from the bearer,
 settled per request. There is no argument that carries one, so no argument can
 raise one; a caller may lower its own to `shadow` with a dry run.
 
@@ -66,13 +67,13 @@ a person ──admin key──► the same operations, as themselves
 people ◄── hookrelay /hook/operator ◄── what an agent hands over
 ```
 
-It adds no ability of its own. Each of its thirty operations is one call to a
-door a service already had, behind a gate that service already keeps: an
-approval through the door still meets the investigator's allowlist, risk window
-and cooldown. What the door adds is who may knock.
+It adds no ability of its own. Each of its operations is one call to a
+service's own door, behind a gate that service keeps: an approval through the
+door still meets the investigator's allowlist, risk window and cooldown. What
+the door adds is who may knock.
 
 Three things carry the same catalogue — **HTTP** (`/v1/ops/{name}`), **MCP**
-(`/mcp`: the thirty operations as tools, the guide and four procedures as
+(`/mcp`: the operations as tools, the guide and the procedures as
 resources and prompts) and a **command line** that needs nothing but Python.
 An agent picks one; a person can use any. There is no MCP tool that is not an
 operation, so there is no tool that mints a token.
@@ -131,6 +132,26 @@ The door names no chat platform. It speaks the family's own card dialect, the
 one the judge and the investigator already speak, so every channel type the
 pipe has can dress it.
 
+## A change to the routing is a person's
+
+Where every alert goes is the one thing here an agent could change that
+changes what every person is told afterwards. So an agent is given two things
+and no third. With the `route` grant — which no role starts with — it reads
+the pipe's routing (`get_routing`), and it proposes ONE replacement in the
+config (`propose_route`), with its reason and, if it has one, a sample payload.
+
+What a person gets is a card: who proposes it and why, the pipe's own diff,
+what the sample does now and what it would do with the change. Where the pipe
+offers the `config` card action and can write its config, the card carries
+*Apply* and *Put it back*. Each names the proposal and the digest of the
+config with the change in it, so a press applies exactly what was read or does
+nothing: a config somebody edited in between is left as that edit made it.
+Where the pipe does not — the way every config here ships — the card carries
+no button and says a person edits the file.
+
+No operation applies a routing change, at any rung, for anyone; and a change
+a person applied and put back is `moot` for an agent to propose again.
+
 ## The human path, unchanged
 
 - The three boards, the cards and their buttons, each console: untouched. A
@@ -162,6 +183,7 @@ What holds against an agent that is hostile or merely wrong:
 | `read` reaches a closed list of read paths | a door added to a service tomorrow becoming an agent's before anyone decides |
 | a name an operation is given is never a path: a call that would step up (`..`) or carry a query is not sent | an argument walking to a door the catalogue never offered — a runbook called `../agents/reviewer` was the node's role of that name, and went with it, until 2026-11-30 |
 | every write is a service's own door, behind its own gate | the door becoming a way around an allowlist, a cooldown or a verdict |
+| no operation applies a routing change: `propose_route` files one and a person's press applies it | an agent redirecting or quieting every alert after it — the one write that changes what every person is told |
 | a person's word is final, in four places | an agent overruling a person, even one that skips the door |
 | every write is recorded; a ceiling per agent per minute | an act with no name on it; a loop pressing until something gives |
 
@@ -227,7 +249,10 @@ For whoever maintains it. Each service learned the same one thing — an actor
 that starts with `agent:` is an agent — and kept its own records apart:
 
 - **The pipe** gained `POST /actions`, the door at which a press an agent made
-  is written down exactly as a card's return would have written it. A press by
+  is written down exactly as a card's return would have written it. It also
+  holds a change PROPOSED to its config (`/config/proposals`) and applies one
+  at a person's press on the card that showed it — the `config` card action,
+  offered by no config here. A press by
   an agent keeps its place in the alert's chain, on the board's timeline under
   its own name, and in `/attention` beside people's presses rather than inside
   them. It also gained the `operator` source, for what an agent hands to people.
@@ -258,14 +283,16 @@ itself](../.agents/notes/implemented/2026-11-30-the-operators-door-an-agent-on-t
 [a person's word in four
 places](../.agents/notes/implemented/2026-11-30-a-persons-word-is-the-last-word-in-four-places.md),
 [the pipe writing down a press made
-elsewhere](../.agents/notes/implemented/2026-11-30-the-pipe-writes-down-a-press-made-elsewhere.md)
-and [the page that holds the
-leash](../.agents/notes/implemented/2026-11-30-the-leash-page-holds-the-leash-and-takes-the-key-from-the-browsers-own-prompt.md).
+elsewhere](../.agents/notes/implemented/2026-11-30-the-pipe-writes-down-a-press-made-elsewhere.md),
+[the page that holds the
+leash](../.agents/notes/implemented/2026-11-30-the-leash-page-holds-the-leash-and-takes-the-key-from-the-browsers-own-prompt.md),
+[a name that is never a
+path](../.agents/notes/implemented/2026-11-30-a-name-an-operation-is-given-is-not-a-path.md)
+and [the pipe's routing, proposed by an agent and applied only by a person's
+press](../.agents/notes/implemented/2026-11-30-the-pipes-routing-proposed-by-an-agent-and-applied-by-a-person.md).
 
 Not done, each on record in `.agents/notes/proposed/`: [an agent outside the
 stack as an investigator's
 runtime](../.agents/notes/proposed/2026-11-30-an-agent-outside-the-stack-as-an-investigators-runtime.md),
-[a card that waits while an agent holds the
-item](../.agents/notes/proposed/2026-11-30-a-card-waits-while-an-agent-holds-the-item.md),
-and [the pipe's routing, proposed by an agent and applied only by a person's
-press](../.agents/notes/proposed/2026-11-30-the-pipes-routing-proposed-by-an-agent-and-applied-by-a-person.md).
+and [a card that waits while an agent holds the
+item](../.agents/notes/proposed/2026-11-30-a-card-waits-while-an-agent-holds-the-item.md).

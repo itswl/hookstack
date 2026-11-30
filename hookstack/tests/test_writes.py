@@ -269,6 +269,11 @@ _SHADOW: dict[str, tuple[Any, str]] = {
     "hand_over": (lambda i: {"key": f"proposal_waiting:probe:{i['proposal']}", "reason": "needs a person"}, ""),
     # A wake carries its reason in the open: the body IS what it woke people for.
     "wake": (lambda i: {"title": "look at this", "body": "the disk is at 97%"}, ""),
+    # The pipe is asked to validate, and keeps nothing: no proposal filed, no card.
+    "propose_route": (
+        lambda i: {"find": "send_to: [ops]", "replace": "send_to: [ops, pager]", "reason": "the pager was left out"},
+        "",
+    ),
 }
 
 
@@ -309,7 +314,7 @@ async def test_every_write_at_shadow_says_what_it_would_have_sent_and_that_it_wa
         assert answer["would"], f"{op} says it would have done something, and not what"
         assert answer["would"].get("by") in (None, "agent:careful"), op
     assert rig.node.writes == [] and rig.judge.writes == [] and rig.relay.presses == [] and rig.relay.signals == []
-    assert len(rig.relay.silences) == 1
+    assert len(rig.relay.silences) == 1 and rig.relay.proposals == []
     rows = (await rig.read(token, "list_actions"))["rows"]
     assert len(rows) == len(_SHADOW) and {row["outcome"] for row in rows} == {"would_have"}
 

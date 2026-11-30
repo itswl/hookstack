@@ -23,6 +23,7 @@ import pytest
 
 from hookstack import cli
 from hookstack.app import create_app
+from hookstack.catalogue import OPS
 from hookstack.settings import Settings
 from hookstack.stack import Stack
 from tests.conftest import LEASH
@@ -259,7 +260,7 @@ async def test_mcp_over_stdio_is_carried_to_the_door_whole(served: Any, capsys: 
         "name": "hookstack",
         "version": answers[0]["result"]["serverInfo"]["version"],
     }
-    assert len(answers[1]["result"]["tools"]) == 30
+    assert len(answers[1]["result"]["tools"]) == len(OPS), "a tool for every operation, and for nothing else"
     assert answers[2]["result"]["isError"] is False
     assert answers[2]["result"]["structuredContent"]["result"]["actor"] == "agent:night-shift"
 

@@ -7,8 +7,9 @@ this agent do" and "what did it do" are asked and answered in one vocabulary.
 
 READS carry no grant. An agent that can reach the door can look: looking spends
 no money, changes nothing, and an operator that cannot see the queue cannot
-work it. WRITES each belong to one GRANT, and a grant stands at one of three
-RUNGS:
+work it. One read is the exception and says so: the pipe's routing, which names
+where every alert goes and can carry an address that is itself a credential.
+WRITES each belong to one GRANT, and a grant stands at one of three RUNGS:
 
     off      the operation is not offered at all
     shadow   it is checked and recorded and NOT done — the answer says what
@@ -29,11 +30,13 @@ from typing import Any
 
 # What a write may spend. Each is one kind of consequence, so a person can hand
 # an agent exactly the ones they mean and no other.
-GRANTS = ("silence", "deliver", "rule", "approve", "handoff", "investigate", "memory", "escalate")
+GRANTS = ("silence", "deliver", "rule", "approve", "handoff", "investigate", "memory", "escalate", "route")
 MODES = ("off", "shadow", "enforce")
 
 # What each role is handed before any exception is written. A role is a starting
 # point, not a boundary: `hookstack agent grant` puts any one grant at any rung.
+# No role is handed `route`: reading where every alert goes, and waking people
+# with a change to it, is given to one agent by name or not at all.
 ROLES: dict[str, tuple[str, ...]] = {
     "operator": ("silence", "deliver", "rule", "approve", "handoff", "investigate", "escalate"),
     "responder": ("silence", "deliver", "rule", "investigate", "escalate"),
@@ -56,6 +59,7 @@ GRANT_HELP: dict[str, str] = {
     "investigate": "ask an investigation another turn, retry a failed one, stop one",
     "memory": "write, review and delete runbooks; adopt queued memory lines",
     "escalate": "give an item to people, and wake them",
+    "route": "read the pipe's routing, and propose a change to it — a person's press applies one, never an agent",
 }
 
 READ = "read"
@@ -75,6 +79,9 @@ class Arg:
     default: Any = None
     minimum: float | None = None
     maximum: float | None = None
+    # Taken as written, leading and trailing whitespace included: a piece of a
+    # config file is its indentation and its line ends.
+    raw: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +200,18 @@ OPS: tuple[Op, ...] = (
             _a("path", required=True, help="the path, from whoami's `read_paths`"),
             _a("query", help="query string parameters, `limit=400&hours=24`"),
         ),
+        shadow=_READ,
+    ),
+    Op(
+        "get_routing",
+        READ,
+        "Where every alert goes: the pipe's config as it is on disk (secrets masked), its graph with the hazards "
+        "the shape implies, and the changes proposed to it. With a sample, what that payload would do now.",
+        (
+            _a("source", help="a door's name: with `payload`, what that payload would do through it now"),
+            _a("payload", help="the sample payload, as JSON"),
+        ),
+        grant="route",
         shadow=_READ,
     ),
     # ── coordination: the door's own ledger, no service touched ─────────
@@ -416,6 +435,21 @@ OPS: tuple[Op, ...] = (
         shadow="Checked against the node: the plan must exist, be finished, and not be handed off already.",
     ),
     Op(
+        "propose_route",
+        WRITE,
+        "Propose ONE replacement in the pipe's config. People get a card with the diff and what it would do; "
+        "a person's press applies it, and no operation does — at any rung, for anyone.",
+        (
+            _a("find", required=True, raw=True, help="the exact text to replace, as get_routing shows it: one place"),
+            _a("replace", raw=True, help="what goes there, exactly; nothing removes the text"),
+            _REASON,
+            _a("source", help="a door's name: with `payload`, the card says what that payload does before and after"),
+            _a("payload", help="the sample payload, as JSON"),
+        ),
+        grant="route",
+        shadow="Validated by the pipe, which keeps nothing: the diff, and what the sample would do before and after.",
+    ),
+    Op(
         "hand_over",
         WRITE,
         "Give one item of work to people, with the reason. It reaches them the way cards do — through the pipe.",
@@ -467,6 +501,8 @@ NODE_PATHS: tuple[str, ...] = (
     "/v1/config",
     "/v1/mcp",
 )
+# The pipe's graph is not among them. `/topology` answers its admin key only —
+# it reveals routing — and `get_routing` is how a caller granted `route` reads it.
 RELAY_PATHS: tuple[str, ...] = (
     "/status",
     "/attention",
@@ -474,7 +510,6 @@ RELAY_PATHS: tuple[str, ...] = (
     "/unseen",
     "/trace/{ref}",
     "/audit/{event_id}",
-    "/topology",
 )
 JUDGE_PATHS: tuple[str, ...] = (
     "/status",
@@ -545,7 +580,7 @@ def validate(op: Op, given: dict[str, Any] | None) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for arg in op.args:
         value = raw.get(arg.name)
-        if value is None or (isinstance(value, str) and not value.strip()):
+        if value is None or (isinstance(value, str) and not (value if arg.raw else value.strip())):
             if arg.required:
                 raise ValueError(f"{op.name} needs {arg.name}")
             if arg.default is not None:
@@ -576,7 +611,7 @@ def validate(op: Op, given: dict[str, Any] | None) -> dict[str, Any]:
                 raise ValueError(f"{op.name}: {arg.name} must be at most {arg.maximum:g}")
             out[arg.name] = number
         else:
-            text = str(value).strip()
+            text = str(value) if arg.raw else str(value).strip()
             limit = 20_000 if arg.name == "content" else 2_000
             out[arg.name] = text[:limit]
     return out

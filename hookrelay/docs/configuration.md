@@ -516,13 +516,14 @@ card_actions:
     forward_to: probe-action        # adopt one queued memory line, in one tap
   handoff:
     forward_to: plan-action         # "act on this plan": the planner hands its report to the runner
+  config:                           # the pipe owns its config — no channel needed
 ```
 
-Seven kinds exist: `silence`, `followup`, `approve`, `useful`, `useless`,
-`remember`, `handoff`. Unknown
-kinds, a `forward_to` naming no channel, and any non-`silence` kind without a
-`forward_to` all fail **at boot** — a button that 404s when an operator finally
-presses it is worse than no button.
+The kinds: `silence`, `followup`, `approve`, `useful`, `useless`, `remember`,
+`handoff`, `config`. Unknown kinds, a `forward_to` naming no channel, and any
+kind the pipe does not perform itself (`silence` and `config` are its own)
+without a `forward_to` all fail **at boot** — a button that 404s when an
+operator finally presses it is worse than no button.
 
 A kind can instead be routed by the door its card came in through,
 `forward_by_source: {<source>: <channel>}` — for `approve` on a deployment with
@@ -540,6 +541,19 @@ press does exactly what the console's *Hand off* button does — posts the plan,
 signed, to the door the runner listens on — with the presser recorded on the
 plan's run. Until this kind existed that step needed the console, which the
 phone cannot reach.
+
+`config` is how a change to this file is applied when an agent PROPOSED it.
+The operator's door files one replacement (`POST /config/proposals`) and hands
+people a card carrying the pipe's own diff; the press — *Apply*, and later
+*Put it back* — is the only thing that writes the file. The button names the
+proposal and the digest of the config with the change in it, so a press
+applies what its card showed or nothing: a config edited since the proposal is
+left as that edit made it, and a press that cannot act says why without
+spending the button. Offer the kind only where the pipe can write its config
+and you mean a press in a chat to change where alerts go. A file mounted
+read-only — every compose here mounts it so — gets no button, and the card
+tells a person to edit the file. Absent, which is how every config here ships,
+a proposal is a card to read and nothing else.
 
 ### Buttons where a platform calls back, links where it cannot
 
@@ -569,8 +583,8 @@ token is single-use (a second press answers `already_done`) and expires after
 `HOOKRELAY_ACTION_TTL_SECONDS` (default 86400) — a card forwarded into a chat is
 a token in everyone's scrollback.
 
-Presses arrive at `POST /card-action`. `silence` is performed here; every other
-kind becomes an event plus a delivery to its channel, so a forwarded press
+Presses arrive at `POST /card-action`. `silence` and `config` are performed
+here; every other kind becomes an event plus a delivery to its channel, so a forwarded press
 inherits the retry, the rate limit, the dead letter and the ledger row. The
 receiving door verifies the channel's signature, so **the channel's `secret`
 must equal the door's own secret** — the same coupling `to-judge` and `to-probe`

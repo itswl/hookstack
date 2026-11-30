@@ -8,12 +8,12 @@ workflow are its own.
 
 Receive webhooks. Decide. Fan out to channels. Nothing else.
 
-A pluggable router (under 7,000 source lines, five dependencies) that takes JSON
+A pluggable router (under 7,300 source lines, five dependencies) that takes JSON
 webhooks in at one door, walks each event through three named gates, and delivers
 to a chat bridge / generic HTTP (DingTalk and WeCom as shipped plugins) — with retries, per-channel rate
 limits, and a dead-letter queue you can see.
 
-Both numbers are **budgets, not descriptions**. 7,000 source lines is the
+Both numbers are **budgets, not descriptions**. 7,300 source lines is the
 ceiling and five dependencies is the count; `scripts/assert_weight.py` enforces
 the first alongside the other stack checks, and crossing it is meant to cost a
 conversation rather than a commit. Tests are counted and printed but never capped
@@ -303,6 +303,7 @@ alert goes.
 | `GET /metrics` | Prometheus text: events by door/outcome, deliveries by channel/result, outbox depth, fuse and silences (read token) |
 | `POST /explain/{source}` | dry run — what WOULD this payload do; records nothing, delivers nothing, calls no brain (admin token) |
 | `GET /topology` | the whole graph from config alone — doors, stage placements, exits, who feeds whom, and the hazards the shape implies (a door no route matches, an exit no route feeds, a door that can fall through to a wildcard). Pure: no store, no network, no clock. Channel URLs are printed as `scheme://host:port` only — a webhook URL is its own credential (admin token) |
+| `GET/POST /config/proposals` | ONE replacement in the config file, proposed and not applied (admin token): validated as `PUT /config` validates, kept with who proposed it and why, and answered with the diff a person will read and — given a sample payload — what that payload does before and after. A person's press on the card applies it and puts it back (`card_actions.config`), or a person edits the file; a change a person applied and put back is refused when proposed again. `dry_run` validates and keeps nothing |
 | `GET/PUT /config`, `POST /config/reload` | the config file, validated-or-nothing, hot-applied (admin token); a `PUT` onto a config mounted read-only — every compose here mounts it so — answers 409 with what to do instead and changes nothing |
 | `POST /silences`, `DELETE /silences/{id}` | the valve (admin token) |
 | `POST /deliveries/{id}/retry` | a dead letter's second chance (admin token) |

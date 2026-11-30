@@ -138,9 +138,7 @@ def cmd_operations(args: argparse.Namespace) -> int:
             continue
         if args.grants and op.get("grant") not in args.grants.split(","):
             continue
-        rung = (
-            f"  [{op['grant']} · {op['mode']}]" if op["kind"] == "write" else "  [read]" if op["kind"] == "read" else ""
-        )
+        rung = f"  [{op['grant']} · {op['mode']}]" if op.get("grant") else "  [read]" if op["kind"] == "read" else ""
         print(f"{op['name']:<18}{rung}  {op['summary']}")
         if args.all:
             for name, spec in op["args"].items():
