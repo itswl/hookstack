@@ -112,6 +112,14 @@ def test_every_knob_is_read_from_the_environment(clean: Any) -> None:
     assert (told.unruled_cap, told.max_wait_seconds, told.poll_seconds, told.timeout_seconds) == (50, 5, 0.75, 2.5)
 
 
+def test_a_judge_address_set_and_empty_means_there_is_no_judge(clean: Any) -> None:
+    """Unset is the neighbour on its default port; set and empty is a deployment
+    that has none — a compose file can say the second and only the second."""
+    assert Settings.load().judge_url == "http://127.0.0.1:8200"
+    clean.setenv("HOOKSTACK_JUDGE_URL", "")
+    assert Settings.load().judge_url == ""
+
+
 def test_one_token_for_every_node_and_ones_own_wins(clean: Any) -> None:
     clean.setenv("HOOKSTACK_NODES", "probe=http://probe, west=http://west")
     clean.setenv("HOOKSTACK_NODE_TOKEN", "shared")
