@@ -49,7 +49,14 @@ DEFAULT_TTL_SECONDS = 24 * 3600
 
 # Every kind the pipe knows how to carry. A brain may declare any of them; the
 # deployment's config decides which are actually enabled.
-KINDS = ("silence", "followup", "approve", "useful", "useless", "remember", "handoff")
+KINDS = ("silence", "followup", "approve", "useful", "useless", "remember", "handoff", "config")
+
+# The kinds the pipe performs ITSELF, and so needs no channel to forward to: a
+# silence is its own table, and `config` is its own file — a press on a card
+# that showed a proposed change to the routing applies exactly that change, or
+# puts it back (app.py, `_apply_proposal`). Every other kind belongs to whoever
+# the press is forwarded to.
+OWN_KINDS = ("silence", "config")
 
 # What may be written down as a press without a card (`POST /actions`): the card
 # kinds, and the acts an operator's door performs at a node which no card ever

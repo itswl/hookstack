@@ -239,3 +239,8 @@ card_actions:
     forward_to: to-probe-action
   remember:
     forward_to: to-probe-action
+  # config:    # not offered here. With it — and a config file the pipe can write —
+  #            # a person's press on a card applies a routing change an agent
+  #            # PROPOSED through the operator's door, and puts it back. Without
+  #            # it a proposal is a card to read: the default, and the right one
+  #            # until you mean a press in a chat to change where alerts go.

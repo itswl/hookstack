@@ -8,12 +8,12 @@ scope: hookstack
 ## Decision
 
 A fourth service, `hookstack/`, is the one door through which an agent outside
-the stack operates it. It offers thirty operations over HTTP, MCP and a command
+the stack operates it. It offers its operations over HTTP, MCP and a command
 line, and every one is a call to a door the pipe, the judge or an investigator
 already had, behind that service's own gate. The door adds no ability; it adds
 who may knock.
 
-What an agent may do is decided by a person, per agent: **eight grants, each at
+What an agent may do is decided by a person, per agent: **grants, each at
 one rung** (`off`, `shadow`, `enforce`). The rung is read from the bearer in
 one place (`Door.call`) and from no argument. At `shadow` the read doors are
 asked, the row is written, and no write door is called.
@@ -49,8 +49,8 @@ that starts with `agent:` is an agent. `scripts/assert_copies.py` holds the
 four copies of that one function together.
 
 **Grants at rungs, not a permission tree.** A service's token is
-all-or-nothing, which is why no agent could hold one. Eight grants name the
-eight kinds of act a person would want to allow separately — quieting,
+all-or-nothing, which is why no agent could hold one. The grants name the
+kinds of act a person would want to allow separately — quieting,
 retrying, ruling, approving, handing a plan to the work node, investigating,
 writing runbooks, waking people — and three rungs say how far. `shadow` is
 the rung that makes the first hour safe: an agent tries everything its role
@@ -116,16 +116,21 @@ not the judgement. The card carries the agent's name. Both are in
 
 Deliberately not here: a retry (the services are neighbours; a retry hides
 what is broken), a queue of the door's own, a pass-through (the `read`
-operation reaches a closed list of paths), the pipe's routing configuration,
-and an investigator's `regret` — a person's sampling review.
+operation reaches a closed list of paths), applying a change to the pipe's
+routing — an agent granted `route` reads it and proposes one, and a person's
+press applies it
+([the note](2026-11-30-the-pipes-routing-proposed-by-an-agent-and-applied-by-a-person.md))
+— and an investigator's `regret`, a person's sampling review.
 
-The ceiling is 4,750 source lines. It was first set at 4,700 with the door at
-4,453; the page learned to hold the leash the same day, and the figure was
-restated once, in the open, in `scripts/assert_weight.py`.
+The ceiling that day was 4,750 source lines. It was first set at 4,700 with
+the door at 4,453; the page learned to hold the leash the same day, and the
+figure was restated once, in the open, in `scripts/assert_weight.py` — which
+is where every later move of it is written.
 
 Not done, each on record under `proposed/`: an agent outside the stack as an
 investigator's runtime; withholding cards from people while an agent still
-holds the item; the pipe's own configuration through the door. The published
+holds the item. (A third stood here, the pipe's own configuration through the
+door, and was built the same day.) The published
 quickstart gains the door at the next release, and no agent has yet worked a
 live queue through it — the evidence is the stack smoke, end to end, on the
 rehearsal.

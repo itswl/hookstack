@@ -80,7 +80,7 @@ def _mint_card_actions(message: dict[str, Any], cfg: Config, settings: Settings,
         {
             kind: {"params": spec.params}
             for kind, spec in cfg.card_actions.items()
-            if kind == "silence" or spec.channel_for(source)
+            if kind in actions.OWN_KINDS or spec.channel_for(source)
         },
         event_id=int(message["event_id"]),
         # The brain's correlation_id points at the ORIGINAL alert; this row is
