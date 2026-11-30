@@ -355,7 +355,7 @@ CEILINGS: dict[str, tuple[int, Path]] = {
     # proposed it and why, and answers the diff a person will read; the
     # `config` card action applies it — and puts it back — only onto the config
     # as it stood, bound to the digest of the file with the change in it.
-    # Split: +311 source, +228 code, so the doctrine question is argued for
+    # Split: +326 source, +239 code, so the doctrine question is argued for
     # those lines. This is the pipe's own config surface and its own button,
     # and it reads no alert: the sample a proposal may carry goes through the
     # dry run /explain already was. It is here and not in the operator's door
@@ -468,7 +468,7 @@ CEILINGS: dict[str, tuple[int, Path]] = {
     # under the old figure). The door's own question — is this one call to a
     # door a service has, or a thing the service should do itself — is answered
     # by where the weight went: the validation, the diff, the digest and the
-    # press are the pipe's (+311 there). What is here is two catalogue entries,
+    # press are the pipe's (+326 there). What is here is two catalogue entries,
     # their handlers, and the words on the card.
     "hookstack": (5000, Path("hookstack/README.md")),
 }
