@@ -532,6 +532,10 @@ class Relay:
         self.proposing: list[dict[str, Any]] = []  # every body the proposal door was sent, dry runs too
         self.appliable = True
         self.explained: list[tuple[str, Any]] = []
+        # Cards waiting on a hold: every body the hold door was sent, and the
+        # longest a card may be kept from its arrival, as the pipe's config says.
+        self.holds: list[dict[str, Any]] = []
+        self.hold_longest = 20 * 60
         g = _guard(self.check)
         self.app = Starlette(
             routes=[
@@ -545,6 +549,7 @@ class Relay:
                 Route("/silences/{ident}", g(self.end_silence), methods=["DELETE"]),
                 Route("/deliveries/{ident}/retry", g(self.retry), methods=["POST"]),
                 Route("/actions", g(self.press), methods=["POST"]),
+                Route("/holds", g(self.move_hold), methods=["POST"]),
                 Route("/config", g(self.config), methods=["GET"]),
                 Route("/config/proposals", g(self.propose), methods=["GET", "POST"]),
                 Route("/explain/{source}", g(self.explain), methods=["POST"]),
@@ -583,6 +588,75 @@ class Relay:
             **extra,
         }
         return ident
+
+    def hold(self, event_id: int, *, minutes: float = 5, by: str = "") -> dict[str, Any]:
+        """A card of this event waiting on the pipe's hold, as `/status` and
+        `/trace` would show it: queued, with the moment it goes out by itself."""
+        event = self.events[event_id]
+        event["received_at"] = time.time()
+        delivery = {
+            "id": 200 + sum(len(e["deliveries"]) for e in self.events.values()),
+            "channel": "ops",
+            "status": "queued",
+            "attempts": 0,
+            "last_error": None,
+            "sent_at": None,
+            "asked": [],
+            "held_until": time.time() + minutes * 60,
+            "held_by": by,
+            "held_note": "",
+        }
+        event["deliveries"].append(delivery)
+        self.traces[str(event_id)] = {
+            "origin": event,
+            "returns": [],
+            "human_actions": [],
+            "agent_actions": [],
+            "recoveries": [],
+            "refires": [],
+        }
+        return delivery
+
+    async def move_hold(self, request: Request) -> Response:
+        """The pipe's hold door, by its rules: only a card still waiting moves;
+        an agent moves what nobody took and what it took, a person moves any;
+        taking is bounded from the card's arrival."""
+        body: dict[str, Any] = await request.json()
+        self.holds.append(body)
+        move, by, now = str(body.get("move")), str(body.get("by") or ""), time.time()
+        if move not in ("take", "release", "withhold") or not by:
+            return _refused("move is take, release or withhold, and by is who says so", 400)
+
+        def waiting(event: dict[str, Any]) -> list[dict[str, Any]]:
+            return [d for d in event["deliveries"] if d["status"] == "queued" and (d.get("held_until") or 0) > now]
+
+        if body.get("event_id") is None:
+            mine = [d for event in self.events.values() for d in waiting(event) if d["held_by"] == by]
+            for delivery in mine:
+                delivery["held_until"] = None
+            return JSONResponse({"move": move, "by": by, "deliveries": len(mine)})
+        event = self.events.get(int(body["event_id"]))
+        held = waiting(event) if event else []
+        if not event or not held:
+            return _refused(
+                f"event {body['event_id']} has no card waiting on a hold: it went out, or never waited", 409
+            )
+        theirs = [d for d in held if by.startswith("agent:") and d["held_by"] not in ("", by)]
+        if theirs:
+            return _refused(f"{theirs[0]['held_by']} has this card: it is theirs to release or withhold", 409)
+        until = None
+        for delivery in held:
+            if move == "take":
+                asked = float(body.get("minutes") or 0) * 60 or self.hold_longest
+                until = min(now + asked, event["received_at"] + self.hold_longest)
+                delivery.update(held_until=until, held_by=by, held_note=str(body.get("reason") or ""))
+            elif move == "release":
+                delivery["held_until"] = None
+            else:
+                delivery.update(status="withheld", held_until=None, held_by=by, held_note=str(body.get("reason") or ""))
+        return JSONResponse(
+            {"move": move, "by": by, "event_id": int(body["event_id"]), "deliveries": len(held), "until": until}
+        )
 
     def dead_letter(self, event_id: int) -> int:
         delivery = {

@@ -619,6 +619,7 @@
   .raw-h:first-child { margin-top: 0; }
   .ds { font-size: 12px; white-space: nowrap; }
   .ds.sent { color: var(--ok); } .ds.queued { color: var(--warn); } .ds.dead { color: var(--bad); }
+  .ds.held { color: var(--warn); } .ds.withheld { color: var(--muted); }
   .lg { border-bottom: 1px solid var(--border-soft); }
   .lg:last-child { border-bottom: 0; }
   /* Deliveries on a phone (2026-10-08): six columns do not fit beside each
@@ -656,7 +657,7 @@
   .lg .lg-out { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lg .lg-dl { display: inline-flex; gap: 3px; }
   .lg .lg-dl i { width: 8px; height: 8px; border-radius: 2px; background: var(--border); display: block; }
-  .lg .lg-dl i.sent { background: var(--ok); } .lg .lg-dl i.queued { background: var(--warn); } .lg .lg-dl i.dead { background: var(--bad); }
+  .lg .lg-dl i.sent { background: var(--ok); } .lg .lg-dl i.queued { background: var(--warn); } .lg .lg-dl i.dead { background: var(--bad); } .lg .lg-dl i.held { background: var(--warn); } .lg .lg-dl i.withheld { background: var(--muted); }
   .lg-body { padding: 4px 16px 16px 16px; border-top: 1px solid var(--border-soft); background: var(--well); }
   .lg-body h4 { margin: 14px 0 6px; font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
   .steps { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
@@ -1046,6 +1047,7 @@
   "press.rule_condition": "Ruled the condition",
   "press.label": "Labelled",
   "press.config": "Decided a routing change",
+  "press.hold": "Held a card",
   "press.pressed": "Pressed",
   "line.waiting": "The card asked: {asked} · sent {when} to {where}",
   "line.inflight": "Handed to {to} · nothing back yet",
@@ -1170,6 +1172,9 @@
   "dl.status.sent": "sent",
   "dl.status.queued": "queued",
   "dl.status.dead": "gave up",
+  "dl.status.held": "held for an agent",
+  "dl.status.withheld": "withheld by an agent",
+  "dl.sendnow": "Send it now",
   "dl.none": "No deliveries",
   "msg.alert": "the alert",
   "msg.recovery": "recovery",
@@ -1491,6 +1496,7 @@
   "press.rule_condition": "已裁定条件",
   "press.label": "已标注",
   "press.config": "已处理路由变更",
+  "press.hold": "暂扣了卡片",
   "press.pressed": "已按键",
   "line.waiting": "卡片在问：{asked} · {when} 发到 {where}",
   "line.inflight": "已交给 {to} · 还没有回音",
@@ -1615,6 +1621,9 @@
   "dl.status.sent": "已送达",
   "dl.status.queued": "排队中",
   "dl.status.dead": "已放弃",
+  "dl.status.held": "暂扣，等 agent 处理",
+  "dl.status.withheld": "agent 已扣下",
+  "dl.sendnow": "现在发送",
   "dl.none": "没有投递",
   "msg.alert": "告警",
   "msg.recovery": "恢复",
@@ -2175,7 +2184,7 @@
   // The kinds a card offers, and the ones an operator's door performs at a node
   // and writes down (POST /actions): hookrelay.actions.OPERATOR_KINDS, which is
   // the closed set; a kind missing here draws as "Pressed", which is true.
-  var PRESS_KINDS = { useful: 1, useless: 1, followup: 1, follow_up: 1, replied: 1, remember: 1, approve: 1, silence: 1, handoff: 1, reject: 1, retry: 1, rule_condition: 1, label: 1, config: 1 };
+  var PRESS_KINDS = { useful: 1, useless: 1, followup: 1, follow_up: 1, replied: 1, remember: 1, approve: 1, silence: 1, handoff: 1, reject: 1, retry: 1, rule_condition: 1, label: 1, config: 1, hold: 1 };
   var QUIET_CODES = { duplicate: 1, folded: 1, silenced: 1, no_route: 1, storm: 1 };
   function kindOf(e) {
     var f = e.fields || {}, src = e.source || "";
@@ -2682,11 +2691,19 @@
     if (ev.outcome === "routed") return th("decision.routed", { to: esc(joinList(ev.channels || [])) });
     return ev.outcome ? th("decision.skipped", { why: esc(quietWord(ev.skip_code)) }) : th("decision.none");
   }
-  function statusWord(s) { return t("dl.status." + (s === "sent" || s === "queued" || s === "dead" ? s : "queued")); }
+  // A card waiting on a hold is `queued` in the ledger, with a time still ahead
+  // of the clock; the board says which, and who has it. `withheld` is an
+  // agent's word that it need not go — and the same button that retries a dead
+  // delivery sends either one now, which is a person's word that it should.
+  function dlState(d) { return d.status === "queued" && d.held_until && d.held_until * 1000 > Date.now() ? "held" : d.status; }
+  function statusWord(s) { return t("dl.status." + (s === "sent" || s === "dead" || s === "held" || s === "withheld" ? s : "queued")); }
+  function heldBy(d) { var st = dlState(d); return (st === "held" || st === "withheld") && d.held_by ? " · " + esc(d.held_by) + (d.held_note ? " — " + esc(String(d.held_note).slice(0, 140)) : "") : ""; }
+  function sendable(d) { var st = dlState(d); return st === "dead" || st === "held" || st === "withheld"; }
+  function sendWord(d) { return t(d.status === "dead" ? "dl.retry" : "dl.sendnow"); }
   function deliveryLines(ev) {
     return (ev.deliveries || []).map(function (d) {
       var asks = buttonsOn(d.sent_body);
-      return "<b>" + esc(d.channel) + '</b> · <span class="ds ' + esc(d.status) + '">' + esc(statusWord(d.status)) + "</span>" +
+      return "<b>" + esc(d.channel) + '</b> · <span class="ds ' + esc(dlState(d)) + '">' + esc(statusWord(dlState(d))) + "</span>" + heldBy(d) +
         (asks.length ? " · " + esc(asks.join(" · ")) : "") + (d.status !== "sent" && d.last_error ? " · " + esc(String(d.last_error).slice(0, 140)) : "");
     }).join("<br>");
   }
@@ -2801,10 +2818,10 @@
         arrived.length ? Math.min.apply(null, arrived.map(function (x) { return Number(x.d.sent_at || x.ev.received_at); })) : null,
         said.join(" · "),
         cards.map(function (x) {
-          return esc(t("msg." + x.kind)) + " · <b>" + esc(x.d.channel) + '</b> · <span class="ds ' + esc(x.d.status) + '">' + esc(statusWord(x.d.status)) + "</span>" +
+          return esc(t("msg." + x.kind)) + " · <b>" + esc(x.d.channel) + '</b> · <span class="ds ' + esc(dlState(x.d)) + '">' + esc(statusWord(dlState(x.d))) + "</span>" +
             (x.asks.length && x.d.status === "sent" ? " · " + esc(x.asks.join(" · ")) : "") + (x.d.platform_message_id ? ' · <span class="mono">' + esc(x.d.platform_message_id) + "</span>" : "") +
             (x.d.status === "sent" ? after(x.d.sent_at || x.ev.received_at) : x.d.last_error ? " · " + esc(String(x.d.last_error).slice(0, 140)) : "") +
-            (x.d.status === "dead" && x.d.id != null ? ' <button class="btn xs" type="button" data-retry="' + esc(x.d.id) + '">' + icon("retry") + esc(t("dl.retry")) + "</button>" : "");
+            (sendable(x.d) && x.d.id != null ? ' <button class="btn xs" type="button" data-retry="' + esc(x.d.id) + '">' + icon("retry") + esc(sendWord(x.d)) + "</button>" : "");
         }).join("<br>"));
     } else step("notified", "none", null, esc(t("story.notified_none")));
     if (C.runs.length) {
@@ -2864,9 +2881,9 @@
       rows.map(function (x) {
         var d = x.d, asks = buttonsOn(d.sent_body);
         return '<tr><td class="mono nw">' + esc(stamp(d.sent_at || x.ev.received_at)) + '</td><td class="nw">' + esc(t("msg." + x.kind)) + ' <span class="muted mono">#' + esc(x.ev.id) + '</span></td><td class="mono nw">' + esc(d.channel) +
-          (d.platform_message_id ? '<div class="muted mono" title="' + esc(t("dl.id")) + '">' + esc(d.platform_message_id) + "</div>" : "") + '</td><td><span class="ds ' + esc(d.status) + '">' + esc(statusWord(d.status)) + "</span>" +
+          (d.platform_message_id ? '<div class="muted mono" title="' + esc(t("dl.id")) + '">' + esc(d.platform_message_id) + "</div>" : "") + '</td><td><span class="ds ' + esc(dlState(d)) + '">' + esc(statusWord(dlState(d))) + "</span>" +
           (d.status !== "sent" && d.last_error ? '<div class="muted">' + esc(String(d.last_error).slice(0, 160)) + "</div>" : "") + '</td><td class="num">' + (Number(d.attempts) > 0 ? esc(d.attempts) : "") + "</td><td>" + esc(d.status === "sent" ? asks.join(" · ") : "") + "</td><td>" +
-          (d.status === "dead" ? '<button class="btn xs" type="button" data-retry="' + esc(d.id) + '">' + icon("retry") + esc(t("dl.retry")) + "</button>" : "") + "</td></tr>";
+          (sendable(d) ? '<button class="btn xs" type="button" data-retry="' + esc(d.id) + '">' + icon("retry") + esc(sendWord(d)) + "</button>" : "") + "</td></tr>";
       }).join("") + "</table>";
   }
   function prettyBody(text) { try { return JSON.stringify(JSON.parse(text), null, 2); } catch (_e) { return String(text || ""); } }
@@ -2878,7 +2895,7 @@
       out += '<details class="x" data-key="raw-' + esc(ev.id) + '"' + (i === 0 ? " open" : "") + "><summary>" + esc(t("raw.payload")) + "</summary>" +
         (ev.payload != null ? codeBox(JSON.stringify(ev.payload, null, 2)) : '<p class="muted">' + esc(t("raw.none")) + "</p>") + "</details>";
       (ev.deliveries || []).filter(function (d) { return d.sent_body; }).forEach(function (d) {
-        out += '<details class="x" data-key="raw-' + esc(ev.id) + "-" + esc(d.id != null ? d.id : d.channel) + '"><summary>' + esc(t("raw.sent", { channel: d.channel })) + ' · <span class="ds ' + esc(d.status) + '">' + esc(statusWord(d.status)) + "</span></summary>" + codeBox(prettyBody(d.sent_body)) + "</details>";
+        out += '<details class="x" data-key="raw-' + esc(ev.id) + "-" + esc(d.id != null ? d.id : d.channel) + '"><summary>' + esc(t("raw.sent", { channel: d.channel })) + ' · <span class="ds ' + esc(dlState(d)) + '">' + esc(statusWord(dlState(d))) + "</span></summary>" + codeBox(prettyBody(d.sent_body)) + "</details>";
       });
     });
     return out;
@@ -2889,7 +2906,7 @@
     var head = '<p class="tl-said">' + esc(t("audit.head", { id: rec.operation, span: dur(tt.span_seconds || 0), cost: money(tt.cost_usd) || "$0" })) + " · " + esc(tn("audit.hops", tt.hops || 0)) + " · " + esc(tn("audit.actions", tt.human_actions || 0)) + "</p>";
     var items = (rec.hops || []).map(function (h) {
       var f = h.fields || {};
-      var dl = (h.deliveries || []).map(function (d) { return esc(d.channel) + ' <span class="ds ' + esc(d.status) + '">' + esc(statusWord(d.status)) + "</span>" + (d.sent ? ' <span class="mono">' + esc(t("audit.sent", { bytes: d.sent.bytes, sha: String(d.sent.sha256).slice(0, 12) })) + "</span>" : ""); }).join("<br>");
+      var dl = (h.deliveries || []).map(function (d) { return esc(d.channel) + ' <span class="ds ' + esc(dlState(d)) + '">' + esc(statusWord(dlState(d))) + "</span>" + (d.sent ? ' <span class="mono">' + esc(t("audit.sent", { bytes: d.sent.bytes, sha: String(d.sent.sha256).slice(0, 12) })) + "</span>" : ""); }).join("<br>");
       return { at: Number(h.received_at), html: '<td class="mono nw">+' + esc(dur(Number(h.received_at) - t0)) + "</td><td><b>" + esc(h.source) + '</b> <span class="muted mono">#' + esc(h.id) + "</span>" +
         (h.payload ? '<div class="muted mono">' + esc(t("audit.payload", { bytes: h.payload.bytes, sha: String(h.payload.sha256).slice(0, 12) })) + "</div>" : "") +
         (Number(f.cost_usd) > 0 ? '<div class="ok-t mono">' + esc(money(f.cost_usd)) + "</div>" : "") + (f.session_key ? '<div class="muted mono">' + esc(f.session_key) + "</div>" : "") + "</td><td>" + dl + "</td>" };
@@ -2999,11 +3016,11 @@
   function ledgerRow(e) {
     var kind = kindOf(e), routed = e.outcome === "routed";
     var out = routed ? '<span class="ok-t">' + esc(t("ledger.routed")) + "</span> → " + esc(joinList(e.channels || [])) : esc(t("ledger.skipped", { why: quietWord(e.skip_code) }));
-    var dl = (e.deliveries || []).map(function (d) { return '<i class="' + esc(d.status) + '" title="' + esc(d.channel + " · " + statusWord(d.status) + (d.last_error ? " · " + d.last_error : "")) + '"></i>'; }).join("");
+    var dl = (e.deliveries || []).map(function (d) { return '<i class="' + esc(dlState(d)) + '" title="' + esc(d.channel + " · " + statusWord(dlState(d)) + (d.last_error ? " · " + d.last_error : "")) + '"></i>'; }).join("");
     var deliveries = (e.deliveries || []).map(function (d) {
-      return "<b>" + esc(d.channel) + '</b> · <span class="ds ' + esc(d.status) + '">' + esc(statusWord(d.status)) + "</span>" + (d.attempts ? " ×" + esc(d.attempts) : "") +
+      return "<b>" + esc(d.channel) + '</b> · <span class="ds ' + esc(dlState(d)) + '">' + esc(statusWord(dlState(d))) + "</span>" + heldBy(d) + (d.attempts ? " ×" + esc(d.attempts) : "") +
         ((d.asked || []).length ? " · " + esc(d.asked.join(" · ")) : "") + (d.status !== "sent" && d.last_error ? " · " + esc(String(d.last_error).slice(0, 160)) : "") +
-        (d.status === "dead" ? ' <button class="btn xs" type="button" data-retry="' + esc(d.id) + '">' + icon("retry") + esc(t("dl.retry")) + "</button>" : "");
+        (sendable(d) ? ' <button class="btn xs" type="button" data-retry="' + esc(d.id) + '">' + icon("retry") + esc(sendWord(d)) + "</button>" : "");
     }).join("<br>");
     return '<details class="lg" data-key="lg-' + esc(e.id) + '" data-id="' + esc(e.id) + '"><summary>' +
       '<span class="lg-t" title="' + esc(fullTime(e.received_at)) + '">' + esc(stamp(e.received_at)) + '</span><span class="src">' + esc(e.source) + "</span>" +

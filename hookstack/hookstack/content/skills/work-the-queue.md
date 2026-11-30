@@ -11,8 +11,15 @@ use; at `shadow` you may try it and must report it as not done.
 ## The pass
 
 1. Call `list_work`.
-2. For each item, oldest first — skip one that is `taken` by another agent, and
-   one you handed over earlier in this pass:
+2. A `card_held` item comes first and has a clock: `until` is when the pipe
+   sends the card to people whatever you do. Read its brief now. If you can
+   settle what it is about inside that time, `hold_card(key, reason)`, settle
+   it, then `release_card(key, reason)` so people get the card with the answer
+   on it — or `withhold_card(key, reason)` when it need not reach anyone, and
+   only when you could defend that to the person who would have been woken.
+   When in doubt, do nothing: the card goes out on its own.
+3. For each other item, oldest first — skip one that is `taken` by another
+   agent, and one you handed over earlier in this pass:
    1. `take_work(key)`. If it comes back `taken: false`, leave that item alone.
    2. `get_brief(key)`. Read the whole brief before deciding: the report, the
       proposal's steps, what the trace says was already pressed.
@@ -33,7 +40,7 @@ use; at `shadow` you may try it and must report it as not done.
       - `would_have` — it was a shadow run; record it as not done;
       - `moot` or `refused` — read `told`; do not repeat the same call.
    5. `release_work(key)` unless you handed it over.
-3. If you cannot settle an item, or should not, call `hand_over(key, reason)`.
+4. If you cannot settle an item, or should not, call `hand_over(key, reason)`.
    The reason is what a person will read first: say what the item is, what you
    found, and what decision is theirs.
 
