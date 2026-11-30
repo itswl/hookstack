@@ -332,7 +332,8 @@ together.
 The door runs in the stack from source and is verified end to end by the stack
 smoke: an agent made in shadow, one grant raised, a ruling standing on the node
 and on the pipe, a hand-over reaching people, and the human path unchanged
-beside it. The quickstart's published images gain it at the next release.
+beside it. The published quickstart carries it since 0.12.0: `scripts/demo.sh`
+ends by making an agent in shadow there and raising one grant.
 
 The decisions are written down under
 [`.agents/notes/implemented/`](../.agents/notes/implemented/): [the door
