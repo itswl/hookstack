@@ -6,6 +6,10 @@ The choice is per node, and a deployment can run one of each. A fourth name,
 `replay`, is not a runtime: it is the rehearsal, a recorded investigation
 played back with no model behind it, and it has [its own section](#replay-the-rehearsal)
 because the reasons it is in the registry at all are the reasons this page exists.
+A fifth, `external`, drives nothing either, for the opposite reason: the turn is
+offered to an investigator OUTSIDE the node. It has [its own
+section](#external--an-investigator-outside-the-node) too, and it is the one
+adapter here that says which obligations it cannot meet.
 
 This page is about what a runtime has to be able to do before it is allowed to
 run one of these nodes, because the interesting part is not that a second
@@ -223,6 +227,49 @@ suite reads the registry. The one adapter that could most easily be waved
 through as "just a demo" is therefore judged by the same suite as the runtimes
 (`tests/test_engine_replay.py` holds its own obligations), and the contract
 docstring has to name it or that suite fails.
+
+## External — an investigator outside the node
+
+`HOOKPROBE_RUNTIME=external` runs no model. Each turn is OFFERED: it waits for
+an agent that works the queue through [the operator's door](../../docs/agents.md)
+to take it, look with whatever it has, and report back. The report lands where
+a node's own report lands — the run, the pipe's chain, the card.
+
+It moves "who is investigating" from a property of a container to a property
+of the queue. What that costs is that this node sees none of the looking, and
+the adapter is held to saying so:
+
+| obligation | what an adapter that drives nothing can honestly offer |
+| --- | --- |
+| a gate before a tool | nothing: this node runs no tool on such a turn, so there is no call for its gate to judge. What the agent ran is outside this node's gate by construction |
+| an audit record | two lines, written by the adapter: who took the turn, and who answered. THAT somebody looked, not what they ran — each line says `external: true` |
+| a session id that outlives the process | derived from the session key. The offer itself does not survive a restart: the run is continued on the next boot and offered again |
+| incremental events | `session` first, then a line when the turn is offered, when it is taken, and the report |
+| cost or `None` | `None`, always. What the investigator SAYS it spent is kept beside the run (`meta.external.spend`) as its own word and never reaches the budget breaker |
+
+Because the first two cannot be met, every result is marked `unaudited`, and
+the service reads that as one rule: **the report is words for a person, and
+nothing else.** A line in a report written inside a node can queue a memory,
+file a ruling on a condition, rule another run, park a procedure, or become a
+runbook every later run is handed. In an unaudited report none of them does.
+The agent that wrote it has an operation at the door for each of those acts,
+behind a grant of its own. The report opens by saying who wrote it and that
+nobody here recorded what they ran.
+
+Three doors, on every node, behind the console token:
+
+- `GET /v1/offers` — what is on offer, and who has taken what. Empty on any
+  other runtime.
+- `POST /v1/runs/{session_key}/take` — `{by}`; the answer is the brief a model
+  here would have been handed. One taker per turn.
+- `POST /v1/runs/{session_key}/report` — `{by, text}`, or `{by, failure}` to
+  give it back with a sentence; optionally `spend`.
+
+An offer nobody takes within `HOOKPROBE_EXTERNAL_OFFER_SECONDS` (300) fails
+the run, where a person sees it. Once taken, the run's own timeout is the
+bound. A node on this runtime holds its turns in the same slots as any other,
+so give it `HOOKPROBE_MAX_CONCURRENT` for as many offers as should stand at
+once.
 
 ## Adding another
 
