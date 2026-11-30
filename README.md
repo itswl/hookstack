@@ -36,7 +36,7 @@ The investigator is the product. The pipe and the judge are the smallest alertin
   through the real read-only gate, the report as a card, an approve press running
   two allowlisted commands, the alert resolved. [docs/quickstart.md](docs/quickstart.md)
   has the rest of it — a real model, the boards, the half-day path.
-- **Ten minutes: an agent on the controls:** [docs/agents.md](docs/agents.md) — make an agent in shadow, read what it would have done, raise one grant. The door is in `docker compose up` from source; the published quickstart gains it at the next release.
+- **Ten minutes: an agent on the controls:** [docs/agents.md](docs/agents.md) — make an agent in shadow, read what it would have done, raise one grant. The door is in the published quickstart since 0.12.0, and in `docker compose up` from source.
 - **Half a day, for real:** [STACK.md](STACK.md) runs all four from source; [docs/containment.md](docs/containment.md) is the boundary map you read *before* pointing it at a cluster.
 - **What it does, in full:** [docs/what-you-get.md](docs/what-you-get.md).
 
