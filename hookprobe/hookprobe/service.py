@@ -91,6 +91,13 @@ def _patch_name(session_key: str) -> str:
     return f"{safe}.patch"
 
 
+# What an agent is told when it rules an investigation a person already ruled.
+# A constant, so the two doors that refuse SAY it rather than echo an
+# exception: an exception's text is whatever raised it chose to write, and an
+# answer built from one is the shape code scanning has flagged in the bulk
+# door twice (2026-10-17, 2026-11-30).
+PERSON_RULED = "a person already ruled this investigation: an agent's ruling does not cover it"
+
 # One automatic retry per turn, and five seconds before it. A provider blip is
 # over in seconds; a second failure means it was not a blip, and a third attempt
 # is a bill rather than a diagnosis.
@@ -1065,7 +1072,7 @@ class RunService:
             and not run.ruled_by.startswith(INFERRED_BY_PREFIX)
             and not is_agent(run.ruled_by)
         ):
-            raise PermissionError("a person already ruled this investigation: an agent's ruling does not cover it")
+            raise PermissionError(PERSON_RULED)
         run.ruling = ruling
         run.ruled_at = time.time() if ruling else None
         run.ruled_by = actor[:120] if ruling else ""
