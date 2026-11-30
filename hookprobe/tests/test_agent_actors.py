@@ -34,7 +34,7 @@ from hookprobe.app import create_app
 from hookprobe.engine import EngineResult
 from hookprobe.ops import _worth_line
 from hookprobe.runs import COMPLETED, INFERRED_BY_PREFIX, Run, RunStore
-from hookprobe.service import RunService
+from hookprobe.service import PERSON_RULED, RunService
 from tests.helpers import FakeEngine, approve_as_read, make_settings
 
 TOKEN = "secret-token"
@@ -535,6 +535,28 @@ def test_the_ruling_door_files_the_reason_and_holds_a_persons_word_itself(tmp_pa
     assert over_patrol.status_code == 200
     assert client.get(f"/v1/runs/{other}", headers=AUTH).json()["ruled_by"] == "agent:night-shift"
     assert client.get(f"/v1/runs/{other}", headers=AUTH).json()["ruled_why"] == ""
+
+
+def test_a_refusal_at_the_ruling_doors_is_the_services_sentence_and_never_an_exceptions_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What a ruling door answers when it refuses is written by the service. An
+    exception's text is whatever raised it chose to say — a file, a library's
+    own words — and neither door hands one to a caller. The bulk door builds
+    the body it answers with, which is where code scanning found this shape
+    twice; so this raises something no caller should read and looks for it."""
+    client, service, _ = _client(tmp_path)
+    key = asyncio.run(_finished(service)).session_key
+
+    def refuse(*_args: Any, **_kwargs: Any) -> None:
+        raise PermissionError("Traceback: site-packages/somelib/core.py line 7, in a library nobody named")
+
+    monkeypatch.setattr(service, "record_ruling", refuse)
+    bulk = client.post("/v1/runs/rulings", json={"useless": [key], "by": "agent:night-shift"}, headers=AUTH)
+    assert bulk.json()["rejected"] == [{"sessionKey": key, "reason": PERSON_RULED}]
+    one = client.post(f"/v1/runs/{key}/ruling", json={"ruling": "useless", "by": "agent:night-shift"}, headers=AUTH)
+    assert one.status_code == 409 and one.json()["detail"] == PERSON_RULED
+    assert "somelib" not in bulk.text + one.text and "Traceback" not in bulk.text + one.text
 
 
 def test_the_remediation_doors_name_who_and_say_what_a_press_would_be_told(tmp_path: Path) -> None:
