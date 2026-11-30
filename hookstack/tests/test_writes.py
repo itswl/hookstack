@@ -269,6 +269,13 @@ _SHADOW: dict[str, tuple[Any, str]] = {
     "hand_over": (lambda i: {"key": f"proposal_waiting:probe:{i['proposal']}", "reason": "needs a person"}, ""),
     # A wake carries its reason in the open: the body IS what it woke people for.
     "wake": (lambda i: {"title": "look at this", "body": "the disk is at 97%"}, ""),
+    # An investigation a node offers: taking it at shadow takes nothing, and a
+    # report on one the caller holds is kept in this door's record and goes nowhere.
+    "take_investigation": (lambda i: {"node": "probe", "session": "probe:inbound:40", "reason": "I can look"}, ""),
+    "report_investigation": (
+        lambda i: {"node": "probe", "session": "probe:inbound:41", "content": "Root cause: x.", "reason": "found it"},
+        "",
+    ),
     # A card waiting on the pipe's hold; the look reads it, and the hold door is never asked.
     "hold_card": (lambda i: {"key": f"card_held:relay:{i['held']}", "minutes": 10, "reason": "reading the trace"}, ""),
     "release_card": (lambda i: {"key": f"card_held:relay:{i['held']}", "reason": "settled what I could"}, ""),
@@ -294,6 +301,9 @@ async def test_every_write_at_shadow_says_what_it_would_have_sent_and_that_it_wa
     rig.relay.dead_letter(1)
     ids["held"] = rig.relay.event(source="judge-notify", title="a card that waits")
     rig.relay.hold(ids["held"])
+    rig.node.offer("probe:inbound:40")
+    rig.node.offer("probe:inbound:41")
+    rig.node.offers["probe:inbound:41"].update(taken_by="agent:careful", until=None)
     rig.judge.verdict(title="a", correlation="hr-1")
     rig.node.skills["db-latency"] = {"content": "# v1", "reviewed": False}
     rig.relay.traces["probe:inbound:12"] = {

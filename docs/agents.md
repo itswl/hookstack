@@ -37,9 +37,9 @@ token, for ONE door; it never sees a service's.
 
 **A grant at a rung.** A service's token is all-or-nothing. An agent's is a
 set of grants — `silence`, `deliver`, `rule`, `approve`, `handoff`,
-`investigate`, `memory`, `escalate`, and `route` and `hold`, which no role
-starts with — and each stands at `off`, `shadow` (checked and recorded, not
-done) or `enforce`. The rung comes from the bearer,
+`investigate`, `memory`, `escalate`, and `route`, `hold` and `report`, which no
+role starts with — and each stands at `off`, `shadow` (checked and recorded,
+not done) or `enforce`. The rung comes from the bearer,
 settled per request. There is no argument that carries one, so no argument can
 raise one; a caller may lower its own to `shadow` with a dry run.
 
@@ -178,6 +178,32 @@ An agent needs the `hold` grant, which no role starts with. A deployment with
 no agent at the door should write no `hold` block: there it is only every
 card arriving late.
 
+## An investigation from outside a node
+
+The investigator is a model inside a container, on a network with no route
+out. An agent at the door is a second kind of investigator: outside the stack,
+with the operator's own tooling, already reading the brief of everything it
+rules on. A node may hand its turns to one — `HOOKPROBE_RUNTIME=external` —
+and then each investigation is OFFERED: it waits on the queue for an agent
+granted `report` to take it and answer.
+
+What a person is owed, and has:
+
+- **They are told who wrote it, first.** The report opens with the agent's
+  name and that nobody on the node recorded what it ran.
+- **It is words, and nothing in it acts.** A report written inside a node can
+  queue a memory line, file a ruling, park a procedure, become a runbook. An
+  unaudited one does none of those; the agent has an operation for each,
+  behind a grant a person gave or did not.
+- **Its numbers are its own.** What the agent says it spent is kept beside
+  the run as a claim and never added to the node's bill.
+- **An offer nobody takes fails where they will see it**, after five minutes
+  unless the node says otherwise — not silently, and not as an empty report.
+
+No role starts with `report`. A node on this runtime with no agent at the
+door fails every investigation, late; it is a thing to switch on with an agent
+in mind, and off again when that agent goes.
+
 ## The human path, unchanged
 
 - The three boards, the cards and their buttons, each console: untouched. A
@@ -210,6 +236,7 @@ What holds against an agent that is hostile or merely wrong:
 | a name an operation is given is never a path: a call that would step up (`..`) or carry a query is not sent | an argument walking to a door the catalogue never offered — a runbook called `../agents/reviewer` was the node's role of that name, and went with it, until 2026-11-30 |
 | every write is a service's own door, behind its own gate | the door becoming a way around an allowlist, a cooldown or a verdict |
 | no operation applies a routing change: `propose_route` files one and a person's press applies it | an agent redirecting or quieting every alert after it — the one write that changes what every person is told |
+| a report from outside a node is filed unaudited, and no line of an unaudited report acts | an agent holding `report` doing the work of `memory`, `rule` or `approve` by writing the right line into its report |
 | a held card goes out when the pipe's clock says so, and never later; a card that names its author never waits | an agent keeping a card from people by taking it again and again, or by dying mid-item; an agent holding the hand-over another agent sent to a person |
 | a person's word is final, in four places | an agent overruling a person, even one that skips the door |
 | every write is recorded; a ceiling per agent per minute | an act with no name on it; a loop pressing until something gives |
@@ -291,7 +318,8 @@ that starts with `agent:` is an agent — and kept its own records apart:
 - **The investigator** names who decided on every write door it already had,
   counts an agent's decisions apart from a person's in its budget and
   automation figures, and answers what its gates would refuse before anything
-  is pressed.
+  is pressed. It also has a fifth adapter, `external`, on which a turn is
+  offered to an investigator outside the node and its report taken as words.
 - **The door** is new: the catalogue, the leash, the record, the three
   transports.
 
@@ -318,10 +346,8 @@ leash](../.agents/notes/implemented/2026-11-30-the-leash-page-holds-the-leash-an
 [a name that is never a
 path](../.agents/notes/implemented/2026-11-30-a-name-an-operation-is-given-is-not-a-path.md),
 [the pipe's routing, proposed by an agent and applied only by a person's
-press](../.agents/notes/implemented/2026-11-30-the-pipes-routing-proposed-by-an-agent-and-applied-by-a-person.md)
-and [a card that waits while an agent holds the
-item](../.agents/notes/implemented/2026-11-30-a-card-waits-while-an-agent-holds-the-item.md).
-
-Not done, and on record in `.agents/notes/proposed/`: [an agent outside the
-stack as an investigator's
-runtime](../.agents/notes/proposed/2026-11-30-an-agent-outside-the-stack-as-an-investigators-runtime.md).
+press](../.agents/notes/implemented/2026-11-30-the-pipes-routing-proposed-by-an-agent-and-applied-by-a-person.md),
+[a card that waits while an agent holds the
+item](../.agents/notes/implemented/2026-11-30-a-card-waits-while-an-agent-holds-the-item.md)
+and [an agent outside the stack as an investigator's
+runtime](../.agents/notes/implemented/2026-11-30-an-agent-outside-the-stack-as-an-investigators-runtime.md).

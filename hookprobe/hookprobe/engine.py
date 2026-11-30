@@ -113,6 +113,10 @@ class EngineResult:
     # a query is refused a few times on the way; the number has to be readable
     # before anybody can pick a limit honestly. See gate.trips.
     guard_trips: int = 0
+    # The report came from an investigator OUTSIDE this node (engine_external):
+    # nobody here saw a tool call, so there is no audit of how it was reached.
+    # The service treats such a report as words for a person and nothing else.
+    unaudited: bool = False
 
 
 def _bash_guard_hook(

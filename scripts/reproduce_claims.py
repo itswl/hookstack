@@ -81,7 +81,7 @@ REPRODUCIBLE: tuple[tuple[str, str, object], ...] = (
         lambda: _run([sys.executable, "scripts/assert_weight.py"]),
     ),
     (
-        "hookstack stays at or under 5,150 source lines",
+        "hookstack stays at or under 5,300 source lines",
         "hookstack/README.md",
         lambda: _run([sys.executable, "scripts/assert_weight.py"]),
     ),

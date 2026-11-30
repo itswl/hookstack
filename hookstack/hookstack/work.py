@@ -40,6 +40,7 @@ KINDS = (
     "work_blocked",
     "delivery_dead",
     "card_held",
+    "investigation_offered",
 )
 
 KIND_WHY: dict[str, str] = {
@@ -52,6 +53,7 @@ KIND_WHY: dict[str, str] = {
     "work_blocked": "the work run changed nothing and named what it is missing",
     "delivery_dead": "the pipe could not land this delivery; it is in the dead letters",
     "card_held": "a card is waiting a short while before it goes to people, so an agent may settle its item first",
+    "investigation_offered": "a node is offering this investigation to an investigator outside it",
 }
 
 # Which operations settle which kind of item, and the grant each needs.
@@ -65,6 +67,7 @@ SETTLES: dict[str, tuple[tuple[str, str], ...]] = {
     "work_blocked": (),
     "delivery_dead": (("retry_delivery", "deliver"),),
     "card_held": (("hold_card", "hold"), ("release_card", "hold"), ("withhold_card", "hold")),
+    "investigation_offered": (("take_investigation", "report"), ("report_investigation", "report")),
 }
 # Every item can be given to people, and read about, whatever else it takes.
 _ALWAYS = (("hand_over", "escalate"),)
@@ -298,6 +301,9 @@ async def gather(stack: Stack) -> tuple[dict[str, Any], list[dict[str, Any]]]:
             asyncio.gather(
                 read_or_problem(stack.get(node, "/v1/work", {"limit": 200}), node, problems),
                 read_or_problem(stack.get(node, "/v1/remediations"), node, problems),
+                # What the node offers to an investigator outside it. A node
+                # built before that door existed has none, and says 404.
+                read_or_problem(stack.get(node, "/v1/offers"), node, problems, quiet=(404,)),
             )
             for node in stack.nodes()
         ),
@@ -306,8 +312,8 @@ async def gather(stack: Stack) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         "relay": {"timeline": relay[0], "status": relay[1]},
         "judge": {"queue": judge.get("queue") or [] if isinstance(judge, dict) else []},
     }
-    for node, (board, proposals) in zip(stack.nodes(), boards, strict=True):
-        out[node] = {"board": board, "proposals": proposals}
+    for node, (board, proposals, offered) in zip(stack.nodes(), boards, strict=True):
+        out[node] = {"board": board, "proposals": proposals, "offers": (offered or {}).get("offers") or []}
     # A node read twice says its trouble once.
     return out, list({(p["service"], p["status"], p["detail"]): p for p in problems}.values())
 
@@ -332,6 +338,23 @@ async def derive(
         found, more = _node_items(node, got["board"] or {}, got["proposals"], now, settings.unruled_cap)
         items += found
         unruled_more += more
+        for offer in got["offers"]:
+            session = str(offer.get("session") or "")
+            waits: dict[str, Any] = {"until": float(offer["until"])} if offer.get("until") else {}
+            items.append(
+                _item(
+                    "investigation_offered",
+                    node,
+                    session,
+                    title=str(offer.get("title") or session),
+                    since=float(offer.get("since") or now),
+                    refs={"session": session, "trace": session},
+                    taken_by=str(offer.get("taken_by") or ""),
+                    # While nobody has taken it the offer has a clock, and it
+                    # is read first, beside a card that is waiting.
+                    **waits,
+                )
+            )
     for row in data["judge"]["queue"] or []:
         ident = str(row.get("id") or "")
         if ident:
