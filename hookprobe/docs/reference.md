@@ -7,14 +7,14 @@ routes and their first sentence from the handlers. Correct it by editing the
 comment beside the field or the handler's docstring — an edit here is lost on
 the next run, and `scripts/gen_reference.py --check` will say so.
 
-## Environment (81)
+## Environment (82)
 
 | variable | default | what it is |
 | --- | --- | --- |
 | `HOOKPROBE_ESCALATE_LEVELS` | `critical,high` | Severities that may wake a person, as a comma-separated list |
 | `HOOKPROBE_MCP_CONFIG` | *(empty)* | MCP server config handed to the engine; empty means none |
 | `HOOKPROBE_TOKEN` | *(empty)* | Inbound: callers authenticate with a single bearer token (an OpenClaw-dialect client presents its hooks token here) |
-| `HOOKPROBE_MODEL` | `claude-opus-5` | Engine: which Claude model runs the investigation and how hard the runtime caps it |
+| `HOOKPROBE_MODEL` | `external' if outside else 'claude-opus-5` | Engine: which Claude model runs the investigation and how hard the runtime caps it |
 | `HOOKPROBE_CODEX_CONFIG` | *(empty)* | The Codex provider config copied into the home this node owns |
 | `HOOKPROBE_PI_CONFIG` | *(empty)* | The operator's pi configuration directory, read and never written |
 | `HOOKPROBE_SYSTEM_PROMPT_APPEND` | *(empty)* | Operator methodology appended to the engine's own system prompt, read fresh at every run (hot-editable) |
@@ -38,7 +38,7 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | `HOOKPROBE_HOST` | `0.0.0.0` | Address the service binds to |
 | `HOOKPROBE_PORT` | `8088` | Port the service listens on |
 | `HOOKPROBE_AGENT_TOKEN` | *(empty)* | The bearer the AGENT holds, which is deliberately not the one above |
-| `ANTHROPIC_BASE_URL` | *(empty)* | WHERE that model name is sent |
+| `HOOKPROBE_EXTERNAL_OFFER_SECONDS` | `300` | How long an external turn stays on offer before the run fails for want of a taker, in seconds |
 | `HOOKPROBE_MAX_TURNS` | `32` | Ceiling on engine turns in one investigation |
 | `HOOKPROBE_MAX_CONCURRENT` | `2` | How many investigations may run at once |
 | `HOOKPROBE_DEFAULT_TIMEOUT_SECONDS` | `900` | Wall-clock budget for an investigation that does not ask for one |
@@ -63,6 +63,7 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | `HOOKPROBE_RETENTION_DAYS` | `0` | Volume retention (days): case files and engine transcripts older than this are pruned daily |
 | `HOOKPROBE_SCRATCH_DAYS` | `7` | Scratch retention (days): the agent subprocess's TMPDIR ({workdir}/scratch) and the CLI's own transport logs under $HOME/.cache are pruned daily when older than this, whatever rete… |
 | `HOOKPROBE_SELFTEST_EVERY_SECONDS` | `3600` | How often the node demonstrates its own boundaries (/v1/selftest) and tells the alarm channel when one does not hold |
+| `ANTHROPIC_BASE_URL` | *(empty)* | WHERE that model name is sent |
 | `HOOKPROBE_PI_PROVIDER` | *(empty)* | Which provider in that configuration serves this node's model |
 | `HOOKPROBE_SKILLS` | *(empty)* | Directory of skills the engine may load |
 | `HOOKPROBE_RETURN_URL` | *(empty)* | The one door findings go back to |
@@ -74,6 +75,7 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | `HOOKPROBE_PI_PYTHON` | *(empty)* | The interpreter the pi gate extension spawns |
 | `HOOKPROBE_HANDOFF_URL` | *(empty)* | Where a finished run's report goes when an operator clicks "hand off", and the credential for that one door |
 | `HOOKPROBE_AGENT_ROLE` | *(empty)* | One line saying what this agent is FOR, shown wherever its work is listed |
+| `HOOKPROBE_RUNTIME` | *(empty)* | WHICH runtime runs a turn |
 | `HOOKPROBE_RELAY_UI_URL` | *(empty)* | Where the pipe's board is, as a BROWSER reaches it (not as this container does): a run then links to the chain it belongs to |
 | `HOOKPROBE_PUBLIC_URL` | *(empty)* | Where this node can be reached from OUTSIDE, if anywhere |
 | `HOOKPROBE_AGENT_NAME` | *(empty)* | Who this node is |
@@ -81,7 +83,6 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | `HOOKPROBE_FOLLOW_UP_SENDERS` | *(empty)* | Who may continue an investigation by replying in its chat thread (events.py, kind: follow_up): platform sender ids, * for anyone the bridge forwards, empty for nobody — the default… |
 | `HOOKPROBE_RESUME_INTERRUPTED` | `on` | Whether a run this process finds mid-flight at startup — left by a crash, an OOM kill or a redeploy — is CONTINUED in its own engine session or settled as a failure |
 | `HOOKPROBE_VERDICTS` | *(empty)* | The closed vocabulary this instance is allowed to CONCLUDE with, so a report can steer the next hop instead of only being read |
-| `HOOKPROBE_RUNTIME` | *(empty)* | WHICH runtime runs a turn |
 | `HOOKPROBE_BASH_GUARD` | *(empty)* | Which posture the bash guard takes |
 | `HOOKPROBE_POSTURE_CHECK` | *(empty)* | Whether the credentials are checked against that declaration at startup (posture.py): enforce refuses to start a runner declared readonly whose kubeconfig or AWS identity can mutat… |
 | `HOOKPROBE_TELEMETRY_RECEIVER` | *(empty)* | Whether this service receives its own runs' OpenTelemetry (telemetry.py): on points the CLI at POST /otel/v1/{logs,metrics} here, keeps a per-run timing record under {workdir}/tele… |
@@ -93,7 +94,7 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | `HOOKPROBE_GATE_HOME` | *(empty)* | The agent's home, whose settings and skills are inputs too |
 | `HOOKPROBE_GATE_MCP` | *(empty)* | The MCP tools this node may call, from mcp_tools |
 
-## Routes (65)
+## Routes (68)
 
 | method | path | what it does |
 | --- | --- | --- |
@@ -129,6 +130,7 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | GET | `/v1/memory/suggestions` | Facts investigations proposed for the environment memory |
 | POST | `/v1/memory/suggestions/{suggestion_id}/accept` | Adopt one queued line into CLAUDE.md under its own heading |
 | POST | `/v1/memory/suggestions/{suggestion_id}/dismiss` | Drop one queued line; nothing is written to memory |
+| GET | `/v1/offers` | Investigations this node is offering to an investigator outside it — empty on any runtime but external |
 | GET | `/v1/posture` | What the credentials could do when this runner started, measured against the declared posture — the record behind "this ran read-only" |
 | GET | `/v1/remediations` | Open remediation proposals, newest first, each saying whether it is still runnable |
 | POST | `/v1/remediations/{proposal_id}/approve` | The one click that makes anything run |
@@ -141,9 +143,11 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | POST | `/v1/runs/{session_key}/distill` | A skill draft for what this run learned — returned, never saved |
 | POST | `/v1/runs/{session_key}/handoff` | Hand this run's report to the pipe, for whichever node the operator wired that door to |
 | GET | `/v1/runs/{session_key}/patch` | The diff a work run left behind, as text/plain — reviewable, quotable, git apply-able |
+| POST | `/v1/runs/{session_key}/report` | Hand in the report of an investigation you took — or failure, one sentence, when there is none |
 | POST | `/v1/runs/{session_key}/retry` | Human takeover: try a failed investigation again from the board |
 | POST | `/v1/runs/{session_key}/ruling` | One run, ruled from the sessions page — and told what the ruling DID |
 | GET | `/v1/runs/{session_key}/stream` | The open session's steps, pushed as they happen (NDJSON, one per line) |
+| POST | `/v1/runs/{session_key}/take` | Take an offered investigation: the answer is the brief a model on this node would have been handed |
 | GET | `/v1/runs/{session_key}/telemetry` | The shape of one run: every model call and tool call on one time axis, with what each cost, from the telemetry the CLI posted to this service |
 | GET | `/v1/selftest` | Every boundary this node claims, demonstrated right now |
 | GET | `/v1/skills` | Every runbook with its review state and case count, newest first |

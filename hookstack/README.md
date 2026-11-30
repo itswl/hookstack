@@ -42,7 +42,7 @@ write, at every rung, with every outcome, is a row in the door's record, and
 every press a card could also have made is written down at the pipe, so it
 appears on the board's timeline under the agent's name.
 
-It stays small: **5,150 source lines is the ceiling** — see [Size](#size). Four
+It stays small: **5,300 source lines is the ceiling** — see [Size](#size). Four
 runtime dependencies, chosen to stay four.
 
 ## A person keeps everything they had
@@ -115,6 +115,7 @@ secret is. [Configuration](#configuration) lists what the door must be told.
 | `escalate` | give an item to people, and wake them |
 | `route` | read the pipe's routing, and propose a change to it — a person's press applies one, never an agent |
 | `hold` | keep a card that is waiting on the pipe's hold back while you work its item, let it go, or withhold it with the reason |
+| `report` | take an investigation a node offers to an investigator outside it, and hand in the report — filed as your word, unaudited |
 
 | role | grants at `enforce` (the rest at `off`) |
 | --- | --- |
@@ -125,9 +126,9 @@ secret is. [Configuration](#configuration) lists what the door must be told.
 
 No role starts with `memory` except the reviewer's: a runbook is offered to
 every later investigation, so it is the widest thing an agent can write. And no
-role starts with `route` or `hold`: where every alert goes, and whether a card
-reaches a person now or in a few minutes, are given to an agent a person named
-for exactly that.
+role starts with `route`, `hold` or `report`: where every alert goes, whether a
+card reaches a person now or in a few minutes, and whose word a person reads
+as an investigation, are given to an agent a person named for exactly that.
 `hookstack agent make <name> --shadow` starts every grant the role has at
 `shadow`; `hookstack agent grant <name> <grant>=<rung>` moves one. Reads need no
 grant — an operator that cannot see the queue cannot work it — but one, which
@@ -189,6 +190,7 @@ the sentence is filed beside the verdict; a wake's reason is its own body:
 | `handoff` | `handoff` | hand a plan to the node that carries it out |
 | `hand_over` | `escalate` | give an item to people, with the reason |
 | `wake` | `escalate` | tell people something now |
+| `take_investigation` · `report_investigation` | `report` | an investigation a node offers to an investigator outside it (the `external` runtime): take it and be handed the brief, then hand in the report — or give it back with a sentence. The report is filed as unaudited: your word, opening with your name, and no line of it acts on the node |
 | `hold_card` · `release_card` · `withhold_card` | `hold` | a card that is waiting on the pipe's hold: keep it back a bounded while longer while you work its item, let it go to people now, or say it need not go — with the reason, on the board, where a person sends it if they disagree |
 | `propose_route` | `route` | propose ONE replacement in the pipe's config. People get a card with the pipe's own diff and what a sample would do before and after; a person's press applies it, and puts it back. |
 
@@ -221,6 +223,18 @@ card an agent or a person handed in under their own name never waits;
 away, releases every card it was holding. What agents withheld is on the
 pipe's board with a button that sends it, and in `shift_review` by name.
 
+An **investigation can be done from outside a node**. A node on the `external`
+runtime runs no model: each turn is an `investigation_offered` item, first in
+the queue while nobody has taken it, with the moment the offer lapses. An
+agent granted `report` takes it (`take_investigation` answers with the brief a
+model there would have been handed), looks with whatever it has, and answers
+with `report_investigation`. Nobody on the node saw how the report was
+reached, so it is filed as **unaudited** and the node treats it as words for a
+person: it opens with who wrote it, and no line of it queues a memory, files a
+ruling, parks a procedure or becomes a runbook — each of those is an operation
+of its own, behind its own grant. What the agent says it spent travels as its
+word and never reaches the node's budget.
+
 ### What a write answers
 
 Always HTTP 200, and the JSON says what happened:
@@ -247,8 +261,9 @@ decided.
 
 1. `list_work`. Kinds: `proposal_waiting`, `run_failed`, `suggestion_open`,
    `run_unruled`, `disagreement`, `card_waiting`, `work_blocked`,
-   `delivery_dead`, `card_held`. A held card first — it has a clock — then
-   oldest first. `can` on each item names what would settle it.
+   `delivery_dead`, `card_held`, `investigation_offered`. What has a clock
+   first — a held card, an offer nobody has taken — then oldest first. `can`
+   on each item names what would settle it.
 2. `take_work`, so another agent leaves the item.
 3. `get_brief`. Read before deciding.
 4. Act within `can`, with a reason.
@@ -421,7 +436,7 @@ to say.
 
 ### Size
 
-**5,150 source lines is the ceiling**, and `scripts/assert_weight.py` holds
+**5,300 source lines is the ceiling**, and `scripts/assert_weight.py` holds
 this file to it. Each time the figure moved is written in that script with
 what the room bought and how much of it was code — the point being that the
 next 80 lines are a conversation about whether a door should hold them. The

@@ -30,7 +30,19 @@ from typing import Any
 
 # What a write may spend. Each is one kind of consequence, so a person can hand
 # an agent exactly the ones they mean and no other.
-GRANTS = ("silence", "deliver", "rule", "approve", "handoff", "investigate", "memory", "escalate", "route", "hold")
+GRANTS = (
+    "silence",
+    "deliver",
+    "rule",
+    "approve",
+    "handoff",
+    "investigate",
+    "memory",
+    "escalate",
+    "route",
+    "hold",
+    "report",
+)
 MODES = ("off", "shadow", "enforce")
 
 # What each role is handed before any exception is written. A role is a starting
@@ -38,7 +50,8 @@ MODES = ("off", "shadow", "enforce")
 # No role is handed `route`: reading where every alert goes, and waking people
 # with a change to it, is given to one agent by name or not at all. Nor `hold`:
 # keeping a card from people, even for minutes, is a thing a person decides an
-# agent may do.
+# agent may do. Nor `report`: an investigation done outside a node is one
+# nobody recorded, and whose word a person will read is theirs to choose.
 ROLES: dict[str, tuple[str, ...]] = {
     "operator": ("silence", "deliver", "rule", "approve", "handoff", "investigate", "escalate"),
     "responder": ("silence", "deliver", "rule", "investigate", "escalate"),
@@ -63,6 +76,7 @@ GRANT_HELP: dict[str, str] = {
     "escalate": "give an item to people, and wake them",
     "route": "read the pipe's routing, and propose a change to it — a person's press applies one, never an agent",
     "hold": "keep a card that is waiting on a hold back while you work its item, or withhold it with the reason",
+    "report": "take an investigation a node offers to an investigator outside it, and hand in the report as your word",
 }
 
 READ = "read"
@@ -452,6 +466,34 @@ OPS: tuple[Op, ...] = (
         ),
         grant="route",
         shadow="Validated by the pipe, which keeps nothing: the diff, and what the sample would do before and after.",
+    ),
+    Op(
+        "take_investigation",
+        WRITE,
+        "Take an investigation a node is offering to an investigator outside it. The answer carries the brief; "
+        "the node's clock runs from here.",
+        (_NODE, _SESSION, _REASON),
+        grant="report",
+        shadow="Checked against the node: the investigation must be on offer, and nobody else may have taken it.",
+    ),
+    Op(
+        "report_investigation",
+        WRITE,
+        "Hand in the report of an investigation you took — or `failure`, a sentence, when there is none. It is "
+        "filed as UNAUDITED: your word, opening with your name, and no line of it acts on the node.",
+        (
+            _NODE,
+            _SESSION,
+            _a("content", help="the report, whole, as a person should read it"),
+            _a("failure", help="instead of a report: why there is none"),
+            _a("cost_usd", "number", help="what you say it cost; kept as your word, never the node's bill", minimum=0),
+            _a("tokens", "number", help="what you say it took", minimum=0),
+            _a("seconds", "number", help="how long you say it ran", minimum=0),
+            _REASON,
+        ),
+        grant="report",
+        shadow="Checked against the node: the investigation must be the one you took. Your report is kept in "
+        "this door's record and goes nowhere.",
     ),
     Op(
         "hold_card",

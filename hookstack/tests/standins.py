@@ -79,6 +79,9 @@ class Node:
         self.skills: dict[str, dict[str, Any]] = {}
         self.rulings: list[dict[str, Any]] = []
         self.writes: list[tuple[str, dict[str, Any]]] = []
+        # Investigations offered to an investigator outside the node (the
+        # `external` runtime), by session, each with the brief a taker is handed.
+        self.offers: dict[str, dict[str, Any]] = {}
         # A test's switch: the proposal file was rewritten between the listing
         # and the press, so the hash the press names is no longer the row's.
         self.race = False
@@ -90,6 +93,9 @@ class Node:
                 Route("/v1/runs/{session}/ruling", g(self.rule_run), methods=["POST"]),
                 Route("/v1/runs/{session}/retry", g(self.retry_run), methods=["POST"]),
                 Route("/v1/runs/{session}/handoff", g(self.handoff), methods=["POST"]),
+                Route("/v1/offers", g(self.offered), methods=["GET"]),
+                Route("/v1/runs/{session}/take", g(self.take), methods=["POST"]),
+                Route("/v1/runs/{session}/report", g(self.report), methods=["POST"]),
                 Route("/v1/remediations", g(self.remediations), methods=["GET"]),
                 Route("/v1/remediations/{ident}/approve", g(self.approve), methods=["POST"]),
                 Route("/v1/remediations/{ident}/reject", g(self.reject), methods=["POST"]),
@@ -147,6 +153,62 @@ class Node:
         }
         self.runs[session] = run
         return run
+
+    def offer(self, session: str, *, title: str = "disk 94% on db-1", brief: str = "", minutes: float = 5) -> None:
+        """A turn on offer, as a node on the `external` runtime would list it."""
+        now = time.time()
+        self.offers[session] = {
+            "session": session,
+            "since": round(now, 3),
+            "taken_by": "",
+            "taken_at": None,
+            "until": round(now + minutes * 60, 3),
+            "title": title,
+            "brief": brief or f"Title: {title}\n\nInvestigate, read-only, and report.",
+        }
+
+    async def offered(self, request: Request) -> Response:
+        rows = [{key: value for key, value in row.items() if key != "brief"} for row in self.offers.values()]
+        return JSONResponse({"runtime": "external" if self.offers else "claude", "offers": rows})
+
+    _NOT_OFFERED = (
+        "nothing is on offer under that session: this node runs its own engine, the offer lapsed, "
+        "or the investigation was already answered"
+    )
+
+    async def take(self, request: Request) -> Response:
+        row = self.offers.get(request.path_params["session"])
+        body = await self._write(request)
+        by = str(body.get("by") or "")
+        if row is None:
+            return _refused(self._NOT_OFFERED, 404)
+        if row["taken_by"] not in ("", by):
+            return _refused(f"{row['taken_by']} has taken that investigation: it is theirs to report on", 409)
+        if not row["taken_by"]:
+            row.update(taken_by=by, taken_at=round(time.time(), 3), until=None)
+        return JSONResponse(
+            {"session": row["session"], "brief": row["brief"], "taken_by": by, "taken_at": row["taken_at"]}
+        )
+
+    async def report(self, request: Request) -> Response:
+        session = request.path_params["session"]
+        row = self.offers.get(session)
+        body = await self._write(request)
+        by = str(body.get("by") or "")
+        if not by or bool(body.get("text")) == bool(body.get("failure")):
+            return _refused("by is required, and exactly one of text and failure", 400)
+        if row is None:
+            return _refused(self._NOT_OFFERED, 404)
+        if row["taken_by"] != by:
+            holder = row["taken_by"]
+            said = (
+                f"{holder} has taken that investigation: it is theirs to report on"
+                if holder
+                else ("nobody has taken that investigation: take it before reporting on it")
+            )
+            return _refused(said, 409)
+        del self.offers[session]
+        return JSONResponse({"reported": True, "sessionKey": session, "unaudited": True})
 
     def park_proposal(self, session: str, *, refusal: str = "", steps: list[dict[str, Any]] | None = None) -> str:
         steps = steps or [{"action": "look", "command": "df -h", "target": "node-3", "risk": "low"}]

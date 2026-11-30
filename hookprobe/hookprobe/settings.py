@@ -480,12 +480,19 @@ class Settings:
             for part in os.environ.get("HOOKPROBE_SETTING_SOURCES", "project").split(",")
             if part.strip() in ("user", "project", "local")
         )
+        runtime = (os.environ.get("HOOKPROBE_RUNTIME") or "").strip().lower() or "claude"
+        # On `external` no model runs here, so there is none to name and no
+        # endpoint it is reached at: left alone, every card from such a node
+        # would say `claude-opus-5 · api.anthropic.com` about a report written
+        # somewhere else by something this node cannot see.
+        outside = runtime == "external"
         return cls(
             token=os.environ.get("HOOKPROBE_TOKEN", ""),
             agent_token=os.environ.get("HOOKPROBE_AGENT_TOKEN", "") or secrets.token_urlsafe(24),
-            model=os.environ.get("HOOKPROBE_MODEL", "claude-opus-5"),
-            model_endpoint=_endpoint_host(os.environ.get("ANTHROPIC_BASE_URL", "")),
-            runtime=(os.environ.get("HOOKPROBE_RUNTIME") or "").strip().lower() or "claude",
+            model=os.environ.get("HOOKPROBE_MODEL", "external" if outside else "claude-opus-5"),
+            model_endpoint="" if outside else _endpoint_host(os.environ.get("ANTHROPIC_BASE_URL", "")),
+            runtime=runtime,
+            external_offer_seconds=max(1, _int("HOOKPROBE_EXTERNAL_OFFER_SECONDS", 300)),
             codex_binary=os.environ.get("HOOKPROBE_CODEX_BINARY", "").strip() or "codex",
             codex_python=os.environ.get("HOOKPROBE_CODEX_PYTHON", "").strip() or sys.executable or "python3",
             codex_config=_path_env("HOOKPROBE_CODEX_CONFIG"),
@@ -595,7 +602,14 @@ class Settings:
     # "replay" is not a runtime: it is the rehearsal, a recorded investigation
     # played back with no model behind it — the quickstart's default, and
     # never a node that holds a credential worth investigating with.
+    # "external" drives nothing either: the turn is offered to an investigator
+    # outside this node, through the operator's door, and its report is taken
+    # as that investigator's word (engine_external.py).
     runtime: str = "claude"
+    # How long an `external` turn stays on offer before the run fails for want of a taker, in seconds.
+    # Only the offer: once somebody has taken it, the run's own timeout is the
+    # bound, as it is for every runtime.
+    external_offer_seconds: int = 300
     # Codex only. The binary; the interpreter its hooks are spawned with, which
     # must be able to import hookprobe because the gate IS hookprobe; and the
     # operator's provider config, copied into the home this node owns rather

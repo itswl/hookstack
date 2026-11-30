@@ -64,6 +64,7 @@ from hookprobe import (
 )
 from hookprobe.distill import slug
 from hookprobe.engine import file_fact
+from hookprobe.engine_external import TakenError
 from hookprobe.files import system_prompt_path
 from hookprobe.live import Live
 from hookprobe.retention import prune, prune_scratch
@@ -207,6 +208,13 @@ def _is_operator_request(request: Request, payload: dict[str, Any]) -> bool:
     if header in {"1", "true", "yes"}:
         return True
     return bool(payload.get("operator") is True)
+
+
+# What the two doors of an `external` turn say when there is no such turn.
+_NOT_OFFERED = (
+    "nothing is on offer under that session: this node runs its own engine, the offer lapsed, "
+    "or the investigation was already answered"
+)
 
 
 def create_app(settings: Settings, service: RunService) -> FastAPI:
@@ -863,6 +871,69 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
             "resumed": bool(run.engine_session_id),
             "attempt": int(run.meta.get("retries") or 1) + 1,
         }
+
+    @app.get("/v1/offers", dependencies=[Depends(require_token)])
+    async def offers() -> dict[str, Any]:
+        """Investigations this node is offering to an investigator outside it — empty on any runtime but `external`.
+
+        On that runtime a turn is not run here: it waits to be taken, through
+        the operator's door, by an agent that looks with what it has and
+        reports back (engine_external). Each row says since when, and who has
+        taken it where somebody has.
+        """
+        return {"runtime": settings.runtime, "offers": service.offers()}
+
+    @app.post("/v1/runs/{session_key}/take", dependencies=[Depends(require_token)])
+    async def take_offer(session_key: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Take an offered investigation: the answer is the brief a model on this node would have been handed.
+
+        `{by: "<who>"}` — the operator's door names an agent `agent:<name>`.
+        One taker per turn; the same taker asking again gets the brief again.
+        From here the run's own timeout is the bound: a report that has not
+        arrived when it ends fails the run, saying who had it.
+        """
+        by = str(payload.get("by") or "").strip()[:120]
+        if not by:
+            raise HTTPException(status_code=400, detail="by is required: who takes it, as the record should name them")
+        try:
+            return service.take_offer(session_key, by)
+        except LookupError:
+            raise HTTPException(status_code=404, detail=_NOT_OFFERED) from None
+        except TakenError:
+            raise HTTPException(status_code=409, detail=_taken_by(session_key)) from None
+
+    @app.post("/v1/runs/{session_key}/report", dependencies=[Depends(require_token)])
+    async def report_offer(session_key: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Hand in the report of an investigation you took — or `failure`, one sentence, when there is none.
+
+        `{by, text}` or `{by, failure}`, and optionally `spend: {cost_usd,
+        tokens, seconds}` — what the investigator says it cost, kept beside the
+        run as its own word and never added to this node's bill.
+
+        The report is filed as UNAUDITED: nobody here recorded how it was
+        reached. It goes to people as any report does, opening with who wrote
+        it; no line in it queues a memory, files a ruling, parks a procedure or
+        becomes a runbook.
+        """
+        by = str(payload.get("by") or "").strip()[:120]
+        text = str(payload.get("text") or "").strip()[:60_000]
+        failure = str(payload.get("failure") or "").strip()[:300]
+        if not by or bool(text) == bool(failure):
+            raise HTTPException(status_code=400, detail="by is required, and exactly one of text and failure")
+        try:
+            run = service.report_offer(session_key, by, text=text, failure=failure, spend=payload.get("spend"))
+        except LookupError:
+            raise HTTPException(status_code=404, detail=_NOT_OFFERED) from None
+        except TakenError:
+            raise HTTPException(status_code=409, detail=_taken_by(session_key)) from None
+        return {"reported": True, "sessionKey": run.session_key, "unaudited": True}
+
+    def _taken_by(session_key: str) -> str:
+        """Who has a turn, said from the offer list and never from an exception."""
+        holder = next((row["taken_by"] for row in service.offers() if row["session"] == session_key), "")
+        if not holder:
+            return "nobody has taken that investigation: take it before reporting on it"
+        return f"{holder} has taken that investigation: it is theirs to report on"
 
     @app.get("/v1/work", dependencies=[Depends(require_token)])
     async def work_board(limit: int = 200) -> dict[str, Any]:

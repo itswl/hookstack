@@ -48,6 +48,7 @@ async def test_an_agent_is_made_by_a_person_its_token_shown_once_and_kept_as_a_d
         "escalate": "enforce",
         "route": "off",
         "hold": "off",
+        "report": "off",
     }
     assert "token_hash" not in body["agent"]
 
@@ -288,8 +289,9 @@ def test_the_ladder_is_the_role_plus_its_exceptions() -> None:
         "handoff": "shadow",
         "route": "off",
         "hold": "off",
+        "report": "off",
     }
-    for kept in ("route", "hold"):
+    for kept in ("route", "hold", "report"):
         assert all(ladder_for(role, False, {})[kept] == "off" for role in ROLES), f"a role came with {kept}"
     assert ladder_for("observer", False, {"rule": "shadow"})["rule"] == "shadow"
     person = Principal(PERSON, "dana", "person", admin=True)
