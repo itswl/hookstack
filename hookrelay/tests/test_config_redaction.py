@@ -113,3 +113,28 @@ def test_masking_takes_time_in_proportion_to_the_text() -> None:
     out = _redact_secrets(hostile)
     assert time.perf_counter() - started < 2.0, "masking went quadratic again"
     assert out == "secret:<redacted>\n- secret:" + " \t" * 100_000 + "<redacted>"
+
+
+def test_a_block_scalar_is_one_whichever_way_round_its_header_is_written() -> None:
+    """`|2-` and `|-2` are one header to YAML. The second was recognised and
+    the first read as an ordinary value: its key line was masked and the body
+    under it came back whole. Found with the two above, the same afternoon."""
+    import yaml
+
+    for header in ("|", "|-", ">+", "|-2", "|2-", ">2+", "| # a comment"):
+        text = f"channels:\n  - name: a\n    secret: {header}\n      hunter2-line-one\n      line-two\n    url: https://x\n"
+        if "#" not in header:
+            assert "hunter2-line-one" in yaml.safe_load(text)["channels"][0]["secret"], "not the YAML this test means"
+        out = _redact_secrets(text)
+        assert "hunter2" not in out and "line-two" not in out, (header, out)
+        assert out == "channels:\n  - name: a\n    secret: <redacted>\n    url: https://x\n", (header, out)
+
+
+def test_only_the_key_itself_is_a_key() -> None:
+    """Lines that look like one and are not: a longer key, a key inside a
+    value, a comment, and a dash with nothing after it — which YAML reads as
+    part of the name. Each comes back as it was written."""
+    lookalikes = "secrets: a\nmy_secret: b\nnote: the secret: c\n# secret: d\n-secret: e\nsecret : f\n"
+    assert _redact_secrets(lookalikes) == lookalikes
+    listed = "- secret: g\n-\tsecret: h\n  -   secret: i\n"
+    assert _redact_secrets(listed) == "- secret: <redacted>\n-\tsecret: <redacted>\n  -   secret: <redacted>\n"
