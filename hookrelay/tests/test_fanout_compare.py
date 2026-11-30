@@ -315,7 +315,15 @@ async def test_audit_record_is_the_operation_with_digests_instead_of_bytes(clien
     # cost is the sum of what the return doors extracted into fields.cost_usd —
     # exactly what the pipe knows, no more; the test config extracts what it does.
     priced = round(sum(float((h["fields"] or {}).get("cost_usd") or 0) for h in record["hops"]), 6)
-    assert record["totals"] == {"hops": 3, "cost_usd": priced, "human_actions": 1, "span_seconds": 180.0}
+    assert record["totals"] == {
+        "hops": 3,
+        "cost_usd": priced,
+        "human_actions": 1,
+        # Nobody but a person pressed here; the count is stated anyway, as the
+        # pipe states it since agents could press (test_operator_press.py).
+        "agent_actions": 0,
+        "span_seconds": 180.0,
+    }
     assert record["human_actions"][0]["kind"] == "useful" and record["human_actions"][0]["latency_seconds"] == 180.0
 
     over_http = await client.get(f"/audit/{alert['event_id']}", headers={"X-Read-Token": "read-t"})

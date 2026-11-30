@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Helpers copied between services must not drift apart in silence.
 
-Three services, each a self-contained deployable with its own image, its own
-lock file and a weight ceiling on two of them. That is a deliberate choice and
+Four services, each a self-contained deployable with its own image, its own
+lock file and a weight ceiling on three of them. That is a deliberate choice and
 it forbids the obvious fix: a shared package would give hookrelay and hookjudge
 a build-order dependency and a fourth thing to version, to remove a hundred
 lines of duplication from services whose whole point is to stay small enough to
@@ -73,6 +73,12 @@ PINNED = (
         },
     ),
     ("sign_timestamped", {"hookprobe": "wire.py", "sidecars": "deploy/sidecars/common.py"}),
+    # Who decided — a person, or an agent. Four ledgers, one rule: the operator's
+    # door mints the `agent:` prefix a token earns, and the pipe, the judge and
+    # the investigator each read an act by it. A copy that drifted would count
+    # the same act as an agent's in one ledger and a person's in the next.
+    ("is_agent", {s: "actors.py" for s in (*SERVICES, "hookstack")}),
+    ("agent_name", {s: "actors.py" for s in (*SERVICES, "hookstack")}),
 )
 
 # Copies that differ ON PURPOSE. Listed so the difference is a decision on the

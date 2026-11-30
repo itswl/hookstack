@@ -4,9 +4,10 @@
 # set nobody chose, which is how fifteen files ended up carrying a shebang
 # without an executable bit and nobody heard about it.
 #
-# The same rules the three services use (hookrelay/pyproject.toml and its two
-# siblings). Each service keeps its own config: ruff resolves the nearest one,
-# so this governs `scripts/` and `deploy/` and never overrides theirs.
+# The same rules the services use (hookrelay/pyproject.toml and its siblings,
+# the operator's door's among them). Each service keeps its own config: ruff
+# resolves the nearest one, so this governs `scripts/` and `deploy/` and never
+# overrides theirs.
 line-length = 120
 target-version = "py312"
 

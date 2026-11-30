@@ -1,13 +1,13 @@
 # Releasing
 
-A release is one tag and four images. There is no package to publish and no
+A release is one tag and five images. There is no package to publish and no
 registry but the container one.
 
 ## What a release is
 
 | artefact | where | named by |
 | --- | --- | --- |
-| `hookrelay`, `hookjudge`, `hookprobe`, `lark-bridge` images | `ghcr.io/itswl/<service>` | `<semver>` tag |
+| `hookrelay`, `hookjudge`, `hookprobe`, `hookstack`, `lark-bridge` images | `ghcr.io/itswl/<service>` | `<semver>` tag |
 | the quickstart | `docker-compose.quickstart.yml` | the same tags, **digest-pinned** |
 | the notes | `.agents/notes/implemented/` | the git log between two tags |
 
@@ -26,7 +26,7 @@ own message is still the note.
    the verdict. Never `gate.sh && docker push` — an exit code is not a report
    (`AGENTS.md` has the incident that taught this).
 2. **Tag.** `git tag -a vX.Y.Z -m "…" && git push origin vX.Y.Z`. The release
-   workflow builds and pushes the four images at that tag. When the release
+   workflow builds and pushes the five images at that tag. When the release
    changes a schema, the message ends with what a rollback does with the rows it
    wrote (see Rollback).
 3. **Pin the quickstart to the digest, not the tag alone.** A tag can be moved; a
@@ -54,6 +54,29 @@ own message is still the note.
    has read that token the way compose does since then (the shell, then
    `./.env`, then the default), but the rule stands: the same `.env` also
    chooses the investigator's runtime and model, and a stranger has neither.
+
+## A new image: the first release that carries one
+
+`hookstack` is the fifth image and the first added since the releases here
+began (2026-11-30, after 0.11.2). Two things are different for it, once:
+
+- **The package does not exist yet.** The workflow pushes with the job token,
+  which links a package to the repository when it is first created. If that
+  push is denied, it is the registry's permission and not the workflow's — the
+  four before it each needed the operator's grant, per package.
+- **The quickstart gains a service.** Until that release the published
+  quickstart has no door, and `demo.sh` says so at its last step and stops
+  there. The release after adds the `hookstack` service to
+  `docker-compose.quickstart.yml`, digest-pinned like the other four, with the
+  pairs above it agreeing (`hookstack/README.md`, configuration) — and the
+  stranger's run in step 4 is where that is read back: an agent made in
+  shadow, one grant raised, its ruling standing under its own name.
+
+The release also owes its tag note the rollback lines a schema change asks for.
+An older judge opens the newer ledger — the columns it does not know are
+additive — and simply does not see an agent's rulings; an older pipe counts an
+agent's presses among people's; the door's own database is opened by nothing
+else.
 
 ## A note on tags vs. digests
 

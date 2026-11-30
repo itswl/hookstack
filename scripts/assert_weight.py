@@ -13,7 +13,8 @@ README is a promise like any other, and this repository's whole practice is that
 a promise the code does not keep is a defect rather than a wording problem.
 
 THE INVARIANT, in two halves:
-  1. hookrelay and hookjudge stay at or under a stated ceiling of source lines.
+  1. hookrelay, hookjudge and hookstack stay at or under a stated ceiling of
+     source lines.
   2. Each one's README states that same ceiling, in words, where the claim is
      made — so the document and the check cannot drift apart the way the
      document and the code did.
@@ -339,7 +340,16 @@ CEILINGS: dict[str, tuple[int, Path]] = {
     # lease length is a setting. Split: +~9 source over the line, the rest is
     # headroom. The doctrine question: the pipe's own door and ledger, not a
     # judgement about an alert.
-    "hookrelay": (6700, Path("hookrelay/README.md")),
+    # 6700 -> 7000 on 2026-11-30, for the operator's door (hookstack/): a press
+    # an AGENT made is written down at /actions exactly as a card's return would
+    # have written it, /attention keeps people's presses and agents' beside one
+    # another instead of inside one number, and the timeline splits what people
+    # did from what agents did. The pipe reads no more of an alert than it did;
+    # what changed is that it is told WHO answered, as an actor string. Split:
+    # +~221 source, of which most is the store's two split views and the
+    # docstrings saying why a person's press is never counted as an agent's.
+    # The doctrine question: a router records a press, it does not make one.
+    "hookrelay": (7000, Path("hookrelay/README.md")),
     # 2900 -> 3000 on 2026-08-21, for the judge's second axis (`wake_someone`).
     # Raised rather than trimmed because the thing that pushed it over is the one
     # measurement that says whether this service earns its model calls at all:
@@ -416,7 +426,27 @@ CEILINGS: dict[str, tuple[int, Path]] = {
     # verdicts, and the board separates judged / delivered / unconfirmed. Split:
     # +~65 source, +~76 code; the doctrine question is the ledger's own bill,
     # not a new judgement about an alert.
-    "hookjudge": (3700, Path("hookjudge/README.md")),
+    # 3700 -> 4000 on 2026-11-30, for an agent's rulings: a ruling given by an
+    # `agent:` actor lands on the agent's own column and never over a person's
+    # word, one verdict is readable by the alert handle a card carries
+    # (/correlations/{id}/judgement), and the board says beside each row who
+    # answered. No new judgement about an alert: the same two questions, asked
+    # by someone new and kept apart. Split: +~207 source, mostly the ledger's
+    # split columns and their tests' counterparts in prose.
+    "hookjudge": (4000, Path("hookjudge/README.md")),
+    # Set on 2026-11-30 at 4,668, when the door was new. The same reasoning as
+    # the other two, and a door has a natural size for the same reason a brain
+    # does: every operation it offers is one call to a door a service already
+    # had. An operation that grows a retry, a queue or a judgement is a thing
+    # that belongs in the service whose door it is.
+    # 4700 -> 4750 the same day, once: the first figure left the door 247
+    # lines. The page then learned to HOLD the leash (one grant to one rung,
+    # and the emergency stop, where the record that calls for it is read) and
+    # to take the key through the browser's own prompt, and the shadow answer
+    # learned to say what it would have sent — 215 lines, each looked at. A
+    # ceiling that leaves 26 is one that moves on the next fix, so it was
+    # restated once here, in the open, rather than quietly next month.
+    "hookstack": (4750, Path("hookstack/README.md")),
 }
 UNCAPPED = ("hookprobe",)
 
@@ -532,7 +562,9 @@ def main() -> int:
     if problems:
         print(f"\n{len(problems)} weight problem(s) — see the two ways out above; both are fine, silence is not.")
         return 1
-    print("weight: the pipe and the brain are inside their stated ceilings, and both READMEs state them.")
+    print(
+        "weight: the pipe, the brain and the door are inside their stated ceilings, and all three READMEs state them."
+    )
     return 0
 
 

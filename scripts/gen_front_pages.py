@@ -68,7 +68,7 @@ PAGES = (
     ("README.md", "docs/index.md", "", "**English** · [中文](zh/)", "## Read more", EN_DESCRIPTION, EN_TAIL),
     ("README.zh-CN.md", "docs/zh/index.md", "../", "[English](../) · **中文**", "## 延伸阅读", ZH_DESCRIPTION, ZH_TAIL),
 )
-_SERVICE_LINK = re.compile(r"\[(`hook(?:relay|judge|probe)`)\]\(hook(?:relay|judge|probe)\)")
+_SERVICE_LINK = re.compile(r"\[(`hook(?:relay|judge|probe|stack)`)\]\(hook(?:relay|judge|probe|stack)\)")
 # A link to a repository-root file the site does NOT serve (OVERVIEW.md,
 # STACK.md, CONTRIBUTING.md…). `docs/` pages keep their handling below; anything
 # else ending in `.md` becomes an absolute repository URL, which is exactly the
