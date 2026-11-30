@@ -19,6 +19,8 @@ WHAT IT HOLDS, in order — and the last three are the point of the door:
   * a person's word is the last one — a named word, and the unnamed one a
     press on the investigator's own console leaves — at the door AND at the
     node's own door;
+  * a name is not a path: a runbook called `../agents/<role>` is refused
+    unsent, and the role it would have been is still on the node;
   * what the agent hands over reaches people the way a card does: through the
     pipe, onto the chain of the alert it is about;
   * MCP and the command line carry the same door as HTTP does;
@@ -136,6 +138,7 @@ class Smoke:
 
         self.in_shadow(by_kind)
         self.raised(by_kind)
+        self.a_name_is_not_a_path()
         self.handed_over(by_kind)
         self.over_mcp()
         self.over_the_command_line()
@@ -281,6 +284,33 @@ class Smoke:
         # A caller may lower its own rung; nothing raises one: a dry run answers at shadow.
         dry = self.op("silence", {"source": "inbound", "reason": "first look"}, token=self.agent, dry_run=True)
         assert dry["outcome"] == "moot" or dry["mode"] == "shadow", dry
+
+    def a_name_is_not_a_path(self) -> None:
+        """Until 2026-11-30 a runbook's name could walk: `forget_skill` asked the
+        node for `/v1/skills/../agents/<role>`, which is the role, and deleted
+        it. The door's own suite holds that against a stand-in; this is the node."""
+        role = f"{self.probe}/v1/agents/smoke-role"
+        status, _, text = call(
+            role, method="PUT", body={"content": "A role the smoke made. Read only.\n"}, headers=self.probe_headers
+        )
+        assert status == 200, f"the investigator's role door answered {status}: {text[:200]}"
+        self.leash_call("/v1/agents/smoke-agent/grants/memory", "PUT", {"mode": "enforce"})
+        try:
+            walked = self.op(
+                "forget_skill",
+                {"node": self.node, "name": "../agents/smoke-role", "reason": "tidying the library"},
+                token=self.agent,
+            )
+            assert (walked["outcome"], walked["applied"]) == ("refused", False) and "not sent" in walked["told"], walked
+            status, _, _ = call(role, headers=self.probe_headers)
+            assert status == 200, "the role is gone: a runbook's name walked to a door the catalogue never offered"
+        finally:
+            self.leash_call("/v1/agents/smoke-agent/grants/memory", "PUT", {"mode": "off"})
+            call(role, method="DELETE", headers=self.probe_headers)
+        SAID.append(
+            "a name is not a path: a runbook called ../agents/<role> was refused unsent, "
+            "and the role is still on the node"
+        )
 
     def _to_hand(self, by_kind: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
         for kind in ("card_waiting", "disagreement", "run_unruled", "work_blocked", "suggestion_open"):
