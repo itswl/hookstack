@@ -1025,6 +1025,61 @@ class Door:
             {"proposal": filed.get("id"), "digest": filed.get("digest"), "event_id": sent.get("event_id")},
         )
 
+    async def _offer(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        """One investigation as the node is offering it NOW, or None when it is not on offer."""
+        node = self._node(args["node"])
+        listing = await self.stack.get(node, "/v1/offers")
+        return next((row for row in listing.get("offers") or [] if row.get("session") == args["session"]), None)
+
+    async def look_take_investigation(self, args: dict[str, Any], who: Principal, mode: str) -> Look:
+        offer = await self._offer(args)
+        if offer is None:
+            return _stop(MOOT, f"node {args['node']!r} is offering no investigation {args['session']!r}")
+        if offer.get("taken_by") not in ("", None, who.actor):
+            return _stop(MOOT, f"{offer['taken_by']} has taken that investigation", offer=offer)
+        return _go(args["session"], would={"by": who.actor}, offer=offer)
+
+    async def do_take_investigation(
+        self, args: dict[str, Any], who: Principal, look: Look
+    ) -> tuple[str, dict[str, Any]]:
+        answer = await self.stack.post(args["node"], f"/v1/runs/{args['session']}/take", {"by": who.actor})
+        return (
+            "taken: the brief is in `result`. Look with what you have, then report_investigation — "
+            "the node's own clock ends the run if you do not",
+            answer,
+        )
+
+    async def look_report_investigation(self, args: dict[str, Any], who: Principal, mode: str) -> Look:
+        content, failure = str(args.get("content") or ""), str(args.get("failure") or "")
+        if bool(content) == bool(failure):
+            return _stop(REFUSED, "give the report as `content`, or `failure` with why there is none: one of the two")
+        offer = await self._offer(args)
+        if offer is None:
+            return _stop(MOOT, f"node {args['node']!r} is offering no investigation {args['session']!r}")
+        if offer.get("taken_by") != who.actor:
+            holder = offer.get("taken_by") or "nobody"
+            return _stop(MOOT, f"{holder} has taken that investigation: take_investigation first", offer=offer)
+        spend = {key: args[key] for key in ("cost_usd", "tokens", "seconds") if args.get(key) is not None}
+        would: dict[str, Any] = {"by": who.actor, "spend": spend}
+        # At shadow this row is the only place the report lands: a second
+        # opinion for whoever reads the record, capped to what a row should hold.
+        would.update({"failure": failure} if failure else {"text": content[:4000], "chars": len(content)})
+        return _go(args["session"], would=would, offer=offer)
+
+    async def do_report_investigation(
+        self, args: dict[str, Any], who: Principal, look: Look
+    ) -> tuple[str, dict[str, Any]]:
+        body: dict[str, Any] = {"by": who.actor, "spend": look.would["spend"]}
+        body.update({"failure": args["failure"]} if args.get("failure") else {"text": args["content"]})
+        answer = await self.stack.post(args["node"], f"/v1/runs/{args['session']}/report", body)
+        if args.get("failure"):
+            return "given back: the run fails with your sentence, where a person will see it", answer
+        return (
+            "reported: filed as unaudited — your word, opening with your name. No line of it acts on the node; "
+            "what you want done, do with the operation that does it",
+            answer,
+        )
+
     async def _look_held(self, args: dict[str, Any], who: Principal, move: str) -> Look:
         """One held card as the pipe has it NOW, and whether this caller may move it."""
         if off := self._switched_off("relay"):

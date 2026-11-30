@@ -29,6 +29,9 @@ WHAT IT HOLDS, in order — and the last three are the point of the door:
   * no card waits here: no config in this repository writes a `hold`, the
     pipe's rows say so, and the door calls a hold on a card that is not
     waiting moot;
+  * no investigation is on offer: this demo's node plays a rehearsal, so
+    nothing waits for an investigator outside it, and the node's own doors
+    say so when asked directly;
   * MCP and the command line carry the same door as HTTP does;
   * the human path is as it was: three boards answer, a person's press is still
     a person's, and revoking the agent stops it on every door at once.
@@ -148,6 +151,7 @@ class Smoke:
         self.handed_over(by_kind)
         self.routing_is_proposed()
         self.no_card_waits_here()
+        self.nothing_is_offered_here(by_kind)
         self.over_mcp()
         self.over_the_command_line()
         self.people_unchanged()
@@ -439,6 +443,32 @@ class Smoke:
         # Taking the grant away asks the pipe to let go of what the agent held: nothing, here.
         self.leash_call("/v1/agents/smoke-agent/grants/hold", "PUT", {"mode": "off"})
         SAID.append("no card waits: nothing is written to hold one, and a hold on a card that has gone is moot")
+
+    def nothing_is_offered_here(self, by_kind: dict[str, list[dict[str, Any]]]) -> None:
+        """Only a node on the `external` runtime offers a turn. This one plays a rehearsal:
+        the door finds nothing to take, and the node refuses a report on a run it made itself."""
+        self.leash_call("/v1/agents/smoke-agent/grants/report", "PUT", {"mode": "enforce"})
+        offers = self.probe_get("/v1/offers")
+        assert offers["offers"] == [] and offers["runtime"] != "external", offers
+        queue = self.op("list_work", token=self.agent)["result"]
+        assert not [item for item in queue["items"] if item["kind"] == "investigation_offered"]
+        # A run this node made and finished: the queue as it stood at the start
+        # named it, and by now it has been ruled and is no longer waiting.
+        session = self._unruled(by_kind)[0]["refs"]["session"]
+        moot = self.op(
+            "take_investigation", {"node": self.node, "session": session, "reason": "is it on offer?"}, token=self.agent
+        )
+        assert moot["outcome"] == "moot" and "is offering no investigation" in moot["told"], moot
+        # And the node's own door, asked directly: a finished run of its own takes no outside report.
+        status, _, text = call(
+            f"{self.probe}/v1/runs/{session}/report",
+            method="POST",
+            body={"by": "agent:smoke-agent", "text": "a report nobody asked for"},
+            headers=self.probe_headers,
+        )
+        assert status == 404 and "this node runs its own engine" in text, f"{status} {text[:200]}"
+        self.leash_call("/v1/agents/smoke-agent/grants/report", "PUT", {"mode": "off"})
+        SAID.append("no investigation is on offer: the node runs its own, and takes no report on a run it made")
 
     def over_mcp(self) -> None:
         headers = {"Authorization": f"Bearer {self.agent}"}

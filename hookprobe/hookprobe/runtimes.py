@@ -38,6 +38,12 @@ def _replay(settings: Settings) -> Any:
     return ReplayEngine(settings)
 
 
+def _external(settings: Settings) -> Any:
+    from hookprobe.engine_external import ExternalEngine
+
+    return ExternalEngine(settings)
+
+
 # Imported lazily inside the factories: the Claude adapter drags the SDK in with
 # it, and a deployment running codex should not need it installed to boot.
 #
@@ -47,7 +53,19 @@ def _replay(settings: Settings) -> Any:
 # `__main__` for the reason the registry exists — the conformance suite reads
 # this dict, so the one adapter that could most easily be waved through as
 # "just a demo" is judged by the same suite as the rest.
-ADAPTERS: dict[str, Callable[[Settings], Any]] = {"claude": _claude, "codex": _codex, "pi": _pi, "replay": _replay}
+#
+# `external` drives nothing either, for the opposite reason: the turn is
+# offered to an investigator outside this node, who reports back
+# (engine_external.py). It is here so the suite that judges the others judges
+# what it can and cannot promise — it runs no tool, so it has no call to gate,
+# and says `unaudited` on every result instead.
+ADAPTERS: dict[str, Callable[[Settings], Any]] = {
+    "claude": _claude,
+    "codex": _codex,
+    "pi": _pi,
+    "replay": _replay,
+    "external": _external,
+}
 
 
 def build_engine(settings: Settings) -> Any:
