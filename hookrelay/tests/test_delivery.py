@@ -37,7 +37,7 @@ async def test_success_marks_sent(store, cfg, settings, monkeypatch):
 
     assert processed == 3
     assert sorted(name for name, _ in sent) == ["ding-main", "feishu-main", "mirror"]
-    assert (await store.queue_counts()) == {"queued": 0, "sent": 3, "dead": 0}
+    assert (await store.queue_counts()) == {"queued": 0, "sent": 3, "dead": 0, "withheld": 0}
 
 
 async def test_failure_backs_off_then_dies_at_max_attempts(store, cfg, settings, monkeypatch):

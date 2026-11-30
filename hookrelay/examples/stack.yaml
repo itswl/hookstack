@@ -209,6 +209,17 @@ routes:
 # stays OFF — otherwise both count and neither ledger describes reality.
 pipeline: [silence, routes]
 
+# hold:    # not written here, on purpose. With it, a card to the channels people
+#          # read waits a few minutes first, so an agent at the operator's door
+#          # may settle the item — or withhold the card, with its reason on the
+#          # record — before anybody is interrupted. A delay the pipe bounds and
+#          # never a drop; `critical` does not wait. Write it only where an
+#          # agent holds the `hold` grant: without one it is every card late.
+#   minutes: 5
+#   taken_for_minutes: 20
+#   channels: [ops-feishu]
+#   sources: [judge-notify, probe-notify]
+
 # The card's way back. A node DECLARES which buttons its report deserves (that
 # is judgement, and the judge's or the investigator's); this decides which of
 # those the deployment actually offers and where a press goes. A kind absent

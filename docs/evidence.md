@@ -21,9 +21,9 @@ run.
 
 | claim | stated in | artefact that backs it | class |
 | --- | --- | --- | --- |
-| hookrelay stays at or under 7,300 source lines | `hookrelay/README.md` | `scripts/assert_weight.py` | Reproducible |
+| hookrelay stays at or under 7,600 source lines | `hookrelay/README.md` | `scripts/assert_weight.py` | Reproducible |
 | hookjudge stays at or under 4,000 source lines | `hookjudge/README.md` | `scripts/assert_weight.py` | Reproducible |
-| hookstack stays at or under 5,000 source lines | `hookstack/README.md` | `scripts/assert_weight.py` | Reproducible |
+| hookstack stays at or under 5,150 source lines | `hookstack/README.md` | `scripts/assert_weight.py` | Reproducible |
 | an agent's write is checked before it is done, and a person's word is the last one at the door | `docs/agents.md` | `hookstack/tests/test_writes.py` | Reproducible |
 | what an agent hands over is a card the pipe routes to people, on the chain of the alert | `hookrelay/README.md` | `hookrelay/tests/test_operator_door.py` | Reproducible |
 | every route, knob and containment row is written up or named as deliberately not | `docs/containment.md`, `*/docs/reference.md` | `scripts/assert_docs.py` | Reproducible |

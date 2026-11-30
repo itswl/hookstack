@@ -66,6 +66,11 @@ why, in that service's own words.
   door answers `moot` and says a person already did. That is final for you.
 - **Anything outside the catalogue.** `read` reaches a closed list of read
   paths; there is no pass-through to a write door.
+- **Keeping a card from people past its window.** Where the pipe holds cards,
+  one that is waiting is a `card_held` item with `until`: the moment the pipe
+  sends it whatever you do. With `hold` you may `hold_card` for a bounded
+  while, `release_card`, or `withhold_card` with the reason — which a person
+  reads on the board, and overrules by sending it.
 - **Applying a routing change.** With `route` you may propose ONE replacement
   in the pipe's config (`propose_route`, with `find` exactly as `get_routing`
   shows it). People get a card with the diff; a person's press applies it. No

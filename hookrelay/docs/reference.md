@@ -34,7 +34,7 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | `HOOKRELAY_HOST` | `127.0.0.1` | Address the server binds to |
 | `HOOKRELAY_PORT` | `8100` | Port the server listens on |
 
-## Routes (25)
+## Routes (26)
 
 | method | path | what it does |
 | --- | --- | --- |
@@ -49,9 +49,10 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | GET | `/config/proposals` | Admin: the changes proposed to this config, newest first, and where each stands |
 | POST | `/config/proposals` | Admin: propose ONE replacement in the config file |
 | POST | `/config/reload` | Admin: re-read the config file from disk, same dry-parse rule as PUT |
-| POST | `/deliveries/{delivery_id}/retry` | Admin: put one dead delivery back in the queue with a fresh attempt budget |
+| POST | `/deliveries/{delivery_id}/retry` | Admin: put one dead delivery back in the queue with a fresh attempt budget — or send a card that is waiting on a hold, or that an agent withheld, now |
 | POST | `/explain/{source_name}` | Dry run: what WOULD this payload do? Admin-gated because it reveals routing, and because the config page is its consumer |
 | GET | `/healthz` | Liveness only — no dependencies consulted, so an unhealthy ledger cannot hide a live process |
+| POST | `/holds` | Admin: take, release or withhold a card that is waiting on a hold |
 | POST | `/hook/{source_name}` | The front door: one source's webhook, walked through the gate pipeline and routed |
 | GET | `/live` | The ledger's wake-up line: one changed per write, a ping through the quiet |
 | GET | `/metrics` | Prometheus text: events by door and outcome, deliveries, outbox, breaker state |

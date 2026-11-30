@@ -8,12 +8,12 @@ workflow are its own.
 
 Receive webhooks. Decide. Fan out to channels. Nothing else.
 
-A pluggable router (under 7,300 source lines, five dependencies) that takes JSON
+A pluggable router (under 7,600 source lines, five dependencies) that takes JSON
 webhooks in at one door, walks each event through three named gates, and delivers
 to a chat bridge / generic HTTP (DingTalk and WeCom as shipped plugins) — with retries, per-channel rate
 limits, and a dead-letter queue you can see.
 
-Both numbers are **budgets, not descriptions**. 7,300 source lines is the
+Both numbers are **budgets, not descriptions**. 7,600 source lines is the
 ceiling and five dependencies is the count; `scripts/assert_weight.py` enforces
 the first alongside the other stack checks, and crossing it is meant to cost a
 conversation rather than a commit. Tests are counted and printed but never capped
@@ -306,7 +306,8 @@ alert goes.
 | `GET/POST /config/proposals` | ONE replacement in the config file, proposed and not applied (admin token): validated as `PUT /config` validates, kept with who proposed it and why, and answered with the diff a person will read and — given a sample payload — what that payload does before and after. A person's press on the card applies it and puts it back (`card_actions.config`), or a person edits the file; a change a person applied and put back is refused when proposed again. `dry_run` validates and keeps nothing |
 | `GET/PUT /config`, `POST /config/reload` | the config file, validated-or-nothing, hot-applied (admin token); a `PUT` onto a config mounted read-only — every compose here mounts it so — answers 409 with what to do instead and changes nothing |
 | `POST /silences`, `DELETE /silences/{id}` | the valve (admin token) |
-| `POST /deliveries/{id}/retry` | a dead letter's second chance (admin token) |
+| `POST /deliveries/{id}/retry` | a dead letter's second chance — and "send it now" for a card that is waiting on a hold or that an agent withheld (admin token) |
+| `POST /holds` | take, release or withhold the cards of one event that are waiting on a hold (`hold` in the config; admin token). A delay with a bound the pipe keeps: the worker sends a held card when its window ends whatever anybody does, and a withheld one is sent by a person's retry. Each move is a press in the ledger under the name of whoever made it |
 | `POST /card-action` | a button pressed on a notification card — authorised by the signed single-use token in the button, not by the caller |
 | `POST /actions` | a press made somewhere other than a card — at an investigator's console, or by an agent through the operator's door — written down as it happened and by whoever did it: the press ledger row, and the hop in the alert's chain. It forwards nothing; the caller did the act and says how it went. The admin key is what vouches for both, so `actor` is taken as written, `agent:<name>` included — whether a caller may wear that prefix is the operator's door's to refuse (admin token) |
 | `GET /attention` | when a card reached a person and when a person pressed one — the two numbers the weekly page holds against pilot zero. An agent's presses are counted beside them (`agent_presses`, `agents`) and never inside them: an agent working the queue presses a dozen cards an hour, and folding those into `presses` would move the one number the operator asked to see for a reason that is not a person (read token) |

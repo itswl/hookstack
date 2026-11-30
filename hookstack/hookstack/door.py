@@ -26,6 +26,7 @@ by which the door does a thing a service's door does not already do.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -551,6 +552,13 @@ class Door:
             else {"through_the_door": _tally(row["actor"] for row in agents)},
             "actions": [row for row in own if row["kind"] == AGENT][:100],
             "hand_overs": _flat(given)[:100],
+            # What agents kept from people, by name: the one thing in this brief
+            # a person could not have seen for themselves.
+            "withheld": [
+                {key: row[key] for key in ("at", "actor", "target", "reason")}
+                for row in every
+                if row["operation"] == "withhold_card" and row["outcome"] == ACTED
+            ][:100],
             "waiting": [
                 {key: item[key] for key in ("key", "kind", "where", "title", "since", "handed_over") if key in item}
                 for item in queue["items"]
@@ -1017,6 +1025,70 @@ class Door:
             {"proposal": filed.get("id"), "digest": filed.get("digest"), "event_id": sent.get("event_id")},
         )
 
+    async def _look_held(self, args: dict[str, Any], who: Principal, move: str) -> Look:
+        """One held card as the pipe has it NOW, and whether this caller may move it."""
+        if off := self._switched_off("relay"):
+            return _stop(REFUSED, off)
+        kind, _where, ident = work.parse_key(str(args["key"]))
+        if kind != "card_held" or not ident.isdigit():
+            return _stop(MOOT, f"{args['key']!r} is not a card waiting on a hold; list_work shows which are")
+        try:
+            chain = await self.stack.get("relay", f"/trace/{ident}")
+        except Far as far:
+            if far.status != 404:
+                raise
+            chain = {}
+        hops = [chain.get("origin") or {}, *(chain.get("returns") or [])]
+        card: dict[str, Any] = next((hop for hop in hops if str(hop.get("id")) == ident), {})
+        now = time.time()
+        held = [d for d in card.get("deliveries") or [] if d.get("status") == "queued" and work.held_until(d) > now]
+        if not held:
+            return _stop(MOOT, "that card is not waiting any more: it went out, or somebody sent or withheld it")
+        other = next((str(d["held_by"]) for d in held if d.get("held_by") not in ("", None, who.actor)), "")
+        if other and who.kind == AGENT:
+            return _stop(MOOT, f"{other} has that card: it is theirs to release or withhold")
+        would: dict[str, Any] = {"event_id": int(ident), "move": move, "by": who.actor, "reason": args["reason"]}
+        if move == "take" and args.get("minutes"):
+            would["minutes"] = int(args["minutes"])
+        return _go(
+            would=would,
+            card={"title": card.get("title"), "channels": [str(d.get("channel")) for d in held]},
+            until=round(min(work.held_until(d) for d in held), 3),
+        )
+
+    async def _move_held(self, look: Look) -> dict[str, Any]:
+        """The pipe's own hold door; what it answers is how many cards moved, and until when."""
+        return dict(await self.stack.post("relay", "/holds", look.would, admin=True))
+
+    async def look_hold_card(self, args: dict[str, Any], who: Principal, mode: str) -> Look:
+        return await self._look_held(args, who, "take")
+
+    async def do_hold_card(self, args: dict[str, Any], who: Principal, look: Look) -> tuple[str, dict[str, Any]]:
+        answer = await self._move_held(look)
+        left = max(1, round((float(answer.get("until") or 0) - time.time()) / 60))
+        return (
+            f"held: the pipe sends it in about {left} min whatever you do — settle the item, then release_card, "
+            "or withhold_card with the reason",
+            answer,
+        )
+
+    async def look_release_card(self, args: dict[str, Any], who: Principal, mode: str) -> Look:
+        return await self._look_held(args, who, "release")
+
+    async def do_release_card(self, args: dict[str, Any], who: Principal, look: Look) -> tuple[str, dict[str, Any]]:
+        return "released: the card goes to people now", await self._move_held(look)
+
+    async def look_withhold_card(self, args: dict[str, Any], who: Principal, mode: str) -> Look:
+        return await self._look_held(args, who, "withhold")
+
+    async def do_withhold_card(self, args: dict[str, Any], who: Principal, look: Look) -> tuple[str, dict[str, Any]]:
+        answer = await self._move_held(look)
+        return (
+            f"withheld from {answer.get('deliveries')} channel(s): it is on the board with your reason, "
+            "and a person who disagrees sends it",
+            answer,
+        )
+
     async def look_hand_over(self, args: dict[str, Any], who: Principal, mode: str) -> Look:
         key = str(args["key"])
         work.parse_key(key)
@@ -1052,6 +1124,18 @@ class Door:
             outcome="sent",
             at=time.time(),
         )
+        if item["kind"] == "card_held":
+            # Handing a held card to people is letting it go: they get the card
+            # itself now, beside the reason. The clock sends it anyway if the
+            # pipe does not hear this.
+            hold = {
+                "event_id": int(item["refs"]["trace"]),
+                "by": who.actor,
+                "move": "release",
+                "reason": args["reason"],
+            }
+            with contextlib.suppress(Far, ValueError):
+                await self.stack.post("relay", "/holds", hold, admin=True)
         return f"handed to people as event {answer.get('event_id')}: the pipe carries it from here", answer
 
     async def look_wake(self, args: dict[str, Any], who: Principal, mode: str) -> Look:

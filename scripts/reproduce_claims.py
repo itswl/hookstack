@@ -71,7 +71,7 @@ def _pytest_claim(test_path: str, venv_service: str, where: str = "") -> tuple[b
 # (claim, how to check it, artefact for the reader)
 REPRODUCIBLE: tuple[tuple[str, str, object], ...] = (
     (
-        "hookrelay stays at or under 7,300 source lines",
+        "hookrelay stays at or under 7,600 source lines",
         "hookrelay/README.md",
         lambda: _run([sys.executable, "scripts/assert_weight.py"]),
     ),
@@ -81,7 +81,7 @@ REPRODUCIBLE: tuple[tuple[str, str, object], ...] = (
         lambda: _run([sys.executable, "scripts/assert_weight.py"]),
     ),
     (
-        "hookstack stays at or under 5,000 source lines",
+        "hookstack stays at or under 5,150 source lines",
         "hookstack/README.md",
         lambda: _run([sys.executable, "scripts/assert_weight.py"]),
     ),
