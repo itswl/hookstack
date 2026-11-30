@@ -37,9 +37,9 @@ token, for ONE door; it never sees a service's.
 
 **A grant at a rung.** A service's token is all-or-nothing. An agent's is a
 set of grants — `silence`, `deliver`, `rule`, `approve`, `handoff`,
-`investigate`, `memory`, `escalate`, and `route`, which no role starts with —
-and each stands at `off`, `shadow` (checked and recorded, not done) or
-`enforce`. The rung comes from the bearer,
+`investigate`, `memory`, `escalate`, and `route` and `hold`, which no role
+starts with — and each stands at `off`, `shadow` (checked and recorded, not
+done) or `enforce`. The rung comes from the bearer,
 settled per request. There is no argument that carries one, so no argument can
 raise one; a caller may lower its own to `shadow` with a dry run.
 
@@ -152,6 +152,32 @@ no button and says a person edits the file.
 No operation applies a routing change, at any rung, for anyone; and a change
 a person applied and put back is `moot` for an agent to propose again.
 
+## A card can wait for an agent, briefly
+
+An agent working the queue behind the cards saves nobody an interruption: the
+card has gone out before it reads the item. So where the pipe's config says so
+— a `hold` block, off unless written — a card to the channels people read
+waits a few minutes first.
+
+What a person is owed while that happens, and has:
+
+- **It is a delay with a bound, never a drop.** The pipe sends a held card
+  when its window ends, whoever took it and whether or not they came back.
+- **Their own cards never wait.** A hand-over or a wake names its author and is
+  somebody asking for a person. Nor does `critical`, unless the config names it.
+- **They can see it and end it.** The pipe's board shows a card as held, and by
+  whom, with a button that sends it now.
+- **What an agent withheld is on the record three times**: on the board with
+  its reason and the same button, on the alert's own chain as that agent's
+  press, and in the handover brief by name.
+- **Cold alerts still escalate.** The escalation sweep asks whether a person
+  touched the alert; an agent holding or withholding its card is not that.
+- **Stopping an agent releases its cards**, and so does taking the grant away.
+
+An agent needs the `hold` grant, which no role starts with. A deployment with
+no agent at the door should write no `hold` block: there it is only every
+card arriving late.
+
 ## The human path, unchanged
 
 - The three boards, the cards and their buttons, each console: untouched. A
@@ -184,6 +210,7 @@ What holds against an agent that is hostile or merely wrong:
 | a name an operation is given is never a path: a call that would step up (`..`) or carry a query is not sent | an argument walking to a door the catalogue never offered — a runbook called `../agents/reviewer` was the node's role of that name, and went with it, until 2026-11-30 |
 | every write is a service's own door, behind its own gate | the door becoming a way around an allowlist, a cooldown or a verdict |
 | no operation applies a routing change: `propose_route` files one and a person's press applies it | an agent redirecting or quieting every alert after it — the one write that changes what every person is told |
+| a held card goes out when the pipe's clock says so, and never later; a card that names its author never waits | an agent keeping a card from people by taking it again and again, or by dying mid-item; an agent holding the hand-over another agent sent to a person |
 | a person's word is final, in four places | an agent overruling a person, even one that skips the door |
 | every write is recorded; a ceiling per agent per minute | an act with no name on it; a loop pressing until something gives |
 
@@ -252,7 +279,9 @@ that starts with `agent:` is an agent — and kept its own records apart:
   is written down exactly as a card's return would have written it. It also
   holds a change PROPOSED to its config (`/config/proposals`) and applies one
   at a person's press on the card that showed it — the `config` card action,
-  offered by no config here. A press by
+  offered by no config here. And it can keep a card back a bounded while
+  (`hold`, written in no config here), with the door at which that card is
+  taken, released or withheld (`/holds`). A press by
   an agent keeps its place in the alert's chain, on the board's timeline under
   its own name, and in `/attention` beside people's presses rather than inside
   them. It also gained the `operator` source, for what an agent hands to people.
@@ -287,12 +316,12 @@ elsewhere](../.agents/notes/implemented/2026-11-30-the-pipe-writes-down-a-press-
 [the page that holds the
 leash](../.agents/notes/implemented/2026-11-30-the-leash-page-holds-the-leash-and-takes-the-key-from-the-browsers-own-prompt.md),
 [a name that is never a
-path](../.agents/notes/implemented/2026-11-30-a-name-an-operation-is-given-is-not-a-path.md)
-and [the pipe's routing, proposed by an agent and applied only by a person's
-press](../.agents/notes/implemented/2026-11-30-the-pipes-routing-proposed-by-an-agent-and-applied-by-a-person.md).
-
-Not done, each on record in `.agents/notes/proposed/`: [an agent outside the
-stack as an investigator's
-runtime](../.agents/notes/proposed/2026-11-30-an-agent-outside-the-stack-as-an-investigators-runtime.md),
+path](../.agents/notes/implemented/2026-11-30-a-name-an-operation-is-given-is-not-a-path.md),
+[the pipe's routing, proposed by an agent and applied only by a person's
+press](../.agents/notes/implemented/2026-11-30-the-pipes-routing-proposed-by-an-agent-and-applied-by-a-person.md)
 and [a card that waits while an agent holds the
-item](../.agents/notes/proposed/2026-11-30-a-card-waits-while-an-agent-holds-the-item.md).
+item](../.agents/notes/implemented/2026-11-30-a-card-waits-while-an-agent-holds-the-item.md).
+
+Not done, and on record in `.agents/notes/proposed/`: [an agent outside the
+stack as an investigator's
+runtime](../.agents/notes/proposed/2026-11-30-an-agent-outside-the-stack-as-an-investigators-runtime.md).

@@ -37,7 +37,7 @@ async def test_a_routed_event_and_its_deliveries_land_together(store, monkeypatc
     delivery rows than channels and no retry path."""
     from hookrelay.store import Transaction
 
-    async def boom(self, event_id, channels, now):  # noqa: ANN001, ARG001
+    async def boom(self, event_id, channels, now, held=None):  # noqa: ANN001, ARG001
         raise RuntimeError("the disk filled between the decision and the outbox")
 
     with monkeypatch.context() as patch:

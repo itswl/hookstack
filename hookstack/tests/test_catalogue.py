@@ -28,11 +28,13 @@ from hookstack.catalogue import (
     validate,
 )
 from hookstack.door import Door
+from hookstack.work import KINDS
 
 IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?")
 # What the prose may put in backticks that is not an operation, an argument, a
 # grant, a role or a rung: field names of the answers, and the two transports.
 FIELDS = {
+    "until",
     "off",
     "can",
     "key",
@@ -265,7 +267,7 @@ def test_the_guide_and_the_procedures_name_things_that_exist() -> None:
     answer — or this fails and the prose is fixed."""
     operations = {op.name for op in OPS}
     arguments = {arg.name for op in OPS for arg in op.args}
-    known = operations | arguments | set(GRANTS) | set(ROLES) | set(MODES) | FIELDS | SERVICES
+    known = operations | arguments | set(GRANTS) | set(ROLES) | set(MODES) | FIELDS | SERVICES | set(KINDS)
     texts = [content.guide(), *(content.skill(name) or "" for name in content.skill_names())]
     unknown = sorted(
         {

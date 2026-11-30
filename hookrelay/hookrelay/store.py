@@ -81,11 +81,19 @@ CREATE TABLE IF NOT EXISTS deliveries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     event_id INTEGER NOT NULL REFERENCES events (id),
     channel TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'queued',   -- queued | sent | dead
+    status TEXT NOT NULL DEFAULT 'queued',   -- queued | sent | dead | withheld
     attempts INTEGER NOT NULL DEFAULT 0,
     next_attempt_at REAL NOT NULL,
     sent_at REAL,
     last_error TEXT,
+    -- A card that waits for an agent's first look (Config.hold). While
+    -- `held_until` is ahead of the clock the row is `queued` and not due;
+    -- `held_by` is who took it, '' while nobody has; `held_note` their reason.
+    -- `withheld` is an agent's word that the card need not go: terminal for the
+    -- worker, on the board for a person, and sent by a person's retry.
+    held_until REAL,
+    held_by TEXT NOT NULL DEFAULT '',
+    held_note TEXT NOT NULL DEFAULT '',
     -- The exact body of the last attempt, as it left the socket. Body only,
     -- never the headers: headers carry signatures and tokens.
     sent_body TEXT
@@ -369,18 +377,25 @@ class Transaction:
             (jti, kind, event_id, correlation_id, actor[:120], outcome[:200], now),
         )
 
-    async def enqueue_deliveries(self, event_id: int, channels: list[str], now: float) -> None:
+    async def enqueue_deliveries(
+        self, event_id: int, channels: list[str], now: float, held: dict[str, float] | None = None
+    ) -> None:
         """Every channel this event routed to, in one statement.
 
         executemany rather than a loop of inserts: the fan-out is the common case
         and each insert was its own commit and its own board announcement, so a
         four-channel event cost four fsyncs and woke every open board four times.
+
+        A channel in `held` is due when its hold ends and not before: the wait
+        is the row's own `next_attempt_at`, so the worker that sends everything
+        else is what sends a held card, and nothing has to remember to.
         """
         if not channels:
             return
+        waits = held or {}
         await self._db.executemany(
-            "INSERT INTO deliveries (event_id, channel, next_attempt_at) VALUES (?, ?, ?)",
-            [(event_id, channel, now) for channel in channels],
+            "INSERT INTO deliveries (event_id, channel, next_attempt_at, held_until) VALUES (?, ?, ?, ?)",
+            [(event_id, channel, waits.get(channel, now), waits.get(channel)) for channel in channels],
         )
 
 
@@ -509,6 +524,10 @@ class Store:
             await db.execute(
                 "CREATE INDEX IF NOT EXISTS ix_deliveries_platform_message ON deliveries (platform_message_id)"
             )
+        if "held_until" not in delivery_columns:
+            await db.execute("ALTER TABLE deliveries ADD COLUMN held_until REAL")
+            await db.execute("ALTER TABLE deliveries ADD COLUMN held_by TEXT NOT NULL DEFAULT ''")
+            await db.execute("ALTER TABLE deliveries ADD COLUMN held_note TEXT NOT NULL DEFAULT ''")
         if "escalated_at" not in columns:
             await db.execute("ALTER TABLE events ADD COLUMN escalated_at REAL")
         if "reference" not in columns:
@@ -645,6 +664,7 @@ class Store:
         channels: list[str],
         steps: list[dict[str, Any]],
         correlation_id: str | None = None,
+        held: dict[str, float] | None = None,
     ) -> int:
         """The event, its one decision, and every delivery row — or nothing.
 
@@ -656,7 +676,7 @@ class Store:
         async with self.transaction() as tx:
             event_id = await tx.insert_event(source, fp, extracted, payload_json, now, correlation_id)
             await tx.insert_decision(event_id, outcome, skip_code, channels, steps)
-            await tx.enqueue_deliveries(event_id, channels, now)
+            await tx.enqueue_deliveries(event_id, channels, now, held)
             return event_id
 
     def _announce(self) -> None:
@@ -911,14 +931,63 @@ class Store:
 
     async def retry_delivery(self, delivery_id: int, now: float) -> bool:
         """Operator second chance: a dead delivery back to queued, due now.
-        Attempts reset — the operator's judgement outranks the backoff ledger."""
+        Attempts reset — the operator's judgement outranks the backoff ledger.
+
+        The same press sends a card that is waiting on a hold, or that an agent
+        withheld: a person saying "send it" outranks both, and it is the way
+        out of `withheld` this ledger has."""
         async with self._write():
             cursor = await self.db.execute(
-                "UPDATE deliveries SET status = 'queued', attempts = 0, next_attempt_at = ? "
-                "WHERE id = ? AND status = 'dead'",
-                (now, delivery_id),
+                "UPDATE deliveries SET status = 'queued', next_attempt_at = ?, held_until = NULL,"
+                " attempts = CASE WHEN status = 'dead' THEN 0 ELSE attempts END"
+                " WHERE id = ? AND (status IN ('dead', 'withheld') OR (status = 'queued' AND held_until > ?))",
+                (now, delivery_id, now),
             )
             return cursor.rowcount > 0
+
+    # ── cards waiting on a hold ───────────────────────────────────────────
+
+    async def held_cards(self, event_id: int, now: float) -> list[dict[str, Any]]:
+        """The deliveries of one event still waiting on a hold, with when the event arrived."""
+        cursor = await self.read.execute(
+            "SELECT d.id, d.channel, d.held_until, d.held_by, e.received_at FROM deliveries d"
+            " JOIN events e ON e.id = d.event_id WHERE d.event_id = ? AND d.status = 'queued' AND d.held_until > ?",
+            (event_id, now),
+        )
+        return [dict(row) for row in await cursor.fetchall()]
+
+    async def move_hold(
+        self, move: str, *, by: str, now: float, event_id: int | None = None, until: float = 0.0, note: str = ""
+    ) -> int:
+        """Take, release or withhold cards that are waiting on a hold; how many moved.
+
+        Only a row still waiting moves: a card that has left cannot be called
+        back. An agent moves what nobody has taken and what it took itself —
+        never another agent's, and never a person's; a person moves any. With
+        no event named, `release` lets go of everything `by` holds, which is
+        what the cards of a revoked agent need.
+        """
+        changes: dict[str, tuple[str, list[Any]]] = {
+            "take": ("held_until = ?, next_attempt_at = ?, held_by = ?, held_note = ?", [until, until, by, note]),
+            "release": ("held_until = NULL, next_attempt_at = ?", [now]),
+            "withhold": ("status = 'withheld', held_until = NULL, held_by = ?, held_note = ?", [by, note]),
+        }
+        change, params = changes[move]
+        where = "status = 'queued' AND held_until > ?"
+        params.append(now)
+        if event_id is not None:
+            where += " AND event_id = ?"
+            params.append(event_id)
+        if event_id is None:
+            where += " AND held_by = ?"
+            params.append(by)
+        elif is_agent(by):
+            where += " AND held_by IN ('', ?)"
+            params.append(by)
+        async with self._write():
+            # Both fragments are chosen from the constants above; every value is a parameter.
+            cursor = await self.db.execute(f"UPDATE deliveries SET {change} WHERE {where}", params)  # nosec B608
+            return max(0, cursor.rowcount)
 
     async def cold_events(self, *, before: float, levels: tuple[str, ...], limit: int = 50) -> list[dict[str, Any]]:
         """Alerts that were delivered, no PERSON touched, and have gone cold.
@@ -1494,8 +1563,8 @@ class Store:
         event["payload"] = json.loads(event.pop("payload_json") or "null")
         cursor = await self.read.execute(
             # …and per delivery, the exact body that left the socket.
-            "SELECT id, channel, status, attempts, last_error, sent_at, sent_body, platform_message_id"
-            " FROM deliveries WHERE event_id = ? ORDER BY id",
+            "SELECT id, channel, status, attempts, last_error, sent_at, sent_body, platform_message_id,"
+            " held_until, held_by, held_note FROM deliveries WHERE event_id = ? ORDER BY id",
             (event_id,),
         )
         event["deliveries"] = [dict(r) for r in await cursor.fetchall()]
@@ -1572,7 +1641,7 @@ class Store:
     async def queue_counts(self) -> dict[str, int]:
         cursor = await self.read.execute("SELECT status, count(*) AS n FROM deliveries GROUP BY status")
         counts = {row["status"]: int(row["n"]) for row in await cursor.fetchall()}
-        return {"queued": counts.get("queued", 0), "sent": counts.get("sent", 0), "dead": counts.get("dead", 0)}
+        return {name: counts.get(name, 0) for name in ("queued", "sent", "dead", "withheld")}
 
     async def recent_events(
         self,
@@ -1646,8 +1715,8 @@ class Store:
             event["channels"] = json.loads(event.pop("channels_json") or "[]")
             event["steps"] = json.loads(event.pop("steps_json") or "[]")
             cursor = await self.read.execute(
-                "SELECT id, channel, status, attempts, last_error, platform_message_id, sent_at, sent_body"
-                " FROM deliveries WHERE event_id = ? ORDER BY id",
+                "SELECT id, channel, status, attempts, last_error, platform_message_id, sent_at, sent_body,"
+                " held_until, held_by, held_note FROM deliveries WHERE event_id = ? ORDER BY id",
                 (event["id"],),
             )
             # The labels a card asked with, never its body: the board reads "did

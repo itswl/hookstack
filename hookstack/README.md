@@ -42,7 +42,7 @@ write, at every rung, with every outcome, is a row in the door's record, and
 every press a card could also have made is written down at the pipe, so it
 appears on the board's timeline under the agent's name.
 
-It stays small: **5,000 source lines is the ceiling** — see [Size](#size). Four
+It stays small: **5,150 source lines is the ceiling** — see [Size](#size). Four
 runtime dependencies, chosen to stay four.
 
 ## A person keeps everything they had
@@ -114,6 +114,7 @@ secret is. [Configuration](#configuration) lists what the door must be told.
 | `memory` | write, review and delete runbooks; adopt queued memory lines |
 | `escalate` | give an item to people, and wake them |
 | `route` | read the pipe's routing, and propose a change to it — a person's press applies one, never an agent |
+| `hold` | keep a card that is waiting on the pipe's hold back while you work its item, let it go, or withhold it with the reason |
 
 | role | grants at `enforce` (the rest at `off`) |
 | --- | --- |
@@ -124,8 +125,9 @@ secret is. [Configuration](#configuration) lists what the door must be told.
 
 No role starts with `memory` except the reviewer's: a runbook is offered to
 every later investigation, so it is the widest thing an agent can write. And no
-role starts with `route`: where every alert goes is read, and a change to it
-proposed, by an agent a person named for exactly that.
+role starts with `route` or `hold`: where every alert goes, and whether a card
+reaches a person now or in a few minutes, are given to an agent a person named
+for exactly that.
 `hookstack agent make <name> --shadow` starts every grant the role has at
 `shadow`; `hookstack agent grant <name> <grant>=<rung>` moves one. Reads need no
 grant — an operator that cannot see the queue cannot work it — but one, which
@@ -187,6 +189,7 @@ the sentence is filed beside the verdict; a wake's reason is its own body:
 | `handoff` | `handoff` | hand a plan to the node that carries it out |
 | `hand_over` | `escalate` | give an item to people, with the reason |
 | `wake` | `escalate` | tell people something now |
+| `hold_card` · `release_card` · `withhold_card` | `hold` | a card that is waiting on the pipe's hold: keep it back a bounded while longer while you work its item, let it go to people now, or say it need not go — with the reason, on the board, where a person sends it if they disagree |
 | `propose_route` | `route` | propose ONE replacement in the pipe's config. People get a card with the pipe's own diff and what a sample would do before and after; a person's press applies it, and puts it back. |
 
 An **approval binds to what was read**. `get_brief` names the proposal's
@@ -206,6 +209,17 @@ edited since is left as that edit made it. A change a person applied and put
 back is `moot` when proposed again. Where the pipe cannot write its config, or
 does not offer the `config` card action, the card carries no button and says a
 person edits the file. No operation applies a change, at any rung, for anyone.
+
+A **card can wait for an agent, briefly**, where the pipe's config says so
+(`hold`, off unless written). A waiting card is a `card_held` item, first in
+the queue, with `until`: the moment the pipe sends it whatever anybody does.
+Inside that window an agent granted `hold` may `hold_card` (the pipe bounds how
+long, counted from the card's arrival), `release_card`, or `withhold_card`
+with its reason. Nothing here can keep a card back past the pipe's bound; a
+card an agent or a person handed in under their own name never waits;
+`hand_over` on a held card lets it go; and stopping an agent, or taking `hold`
+away, releases every card it was holding. What agents withheld is on the
+pipe's board with a button that sends it, and in `shift_review` by name.
 
 ### What a write answers
 
@@ -233,7 +247,8 @@ decided.
 
 1. `list_work`. Kinds: `proposal_waiting`, `run_failed`, `suggestion_open`,
    `run_unruled`, `disagreement`, `card_waiting`, `work_blocked`,
-   `delivery_dead`. Oldest first. `can` on each item names what would settle it.
+   `delivery_dead`, `card_held`. A held card first — it has a clock — then
+   oldest first. `can` on each item names what would settle it.
 2. `take_work`, so another agent leaves the item.
 3. `get_brief`. Read before deciding.
 4. Act within `can`, with a reason.
@@ -406,7 +421,7 @@ to say.
 
 ### Size
 
-**5,000 source lines is the ceiling**, and `scripts/assert_weight.py` holds
+**5,150 source lines is the ceiling**, and `scripts/assert_weight.py` holds
 this file to it. Each time the figure moved is written in that script with
 what the room bought and how much of it was code — the point being that the
 next 80 lines are a conversation about whether a door should hold them. The

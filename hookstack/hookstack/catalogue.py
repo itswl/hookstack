@@ -30,13 +30,15 @@ from typing import Any
 
 # What a write may spend. Each is one kind of consequence, so a person can hand
 # an agent exactly the ones they mean and no other.
-GRANTS = ("silence", "deliver", "rule", "approve", "handoff", "investigate", "memory", "escalate", "route")
+GRANTS = ("silence", "deliver", "rule", "approve", "handoff", "investigate", "memory", "escalate", "route", "hold")
 MODES = ("off", "shadow", "enforce")
 
 # What each role is handed before any exception is written. A role is a starting
 # point, not a boundary: `hookstack agent grant` puts any one grant at any rung.
 # No role is handed `route`: reading where every alert goes, and waking people
-# with a change to it, is given to one agent by name or not at all.
+# with a change to it, is given to one agent by name or not at all. Nor `hold`:
+# keeping a card from people, even for minutes, is a thing a person decides an
+# agent may do.
 ROLES: dict[str, tuple[str, ...]] = {
     "operator": ("silence", "deliver", "rule", "approve", "handoff", "investigate", "escalate"),
     "responder": ("silence", "deliver", "rule", "investigate", "escalate"),
@@ -60,6 +62,7 @@ GRANT_HELP: dict[str, str] = {
     "memory": "write, review and delete runbooks; adopt queued memory lines",
     "escalate": "give an item to people, and wake them",
     "route": "read the pipe's routing, and propose a change to it — a person's press applies one, never an agent",
+    "hold": "keep a card that is waiting on a hold back while you work its item, or withhold it with the reason",
 }
 
 READ = "read"
@@ -112,6 +115,7 @@ _SESSION = _a("session", required=True, help="the investigation's session key")
 _WHY = _a("why", required=True, help="the reason, in a sentence: it is filed beside the verdict")
 # Ids and choices every operation of a kind shares, described once.
 _KEY = _a("key", required=True, help="the item's key, from list_work")
+_HELD = "Checked against the pipe: the card must still be waiting, and nobody else may have it."
 _IMPORTANCE = _a(
     "importance",
     required=True,
@@ -448,6 +452,36 @@ OPS: tuple[Op, ...] = (
         ),
         grant="route",
         shadow="Validated by the pipe, which keeps nothing: the diff, and what the sample would do before and after.",
+    ),
+    Op(
+        "hold_card",
+        WRITE,
+        "Keep a card that is waiting on a hold back while you work its item. The pipe bounds how long, and sends "
+        "the card when the time is up whatever you do.",
+        (
+            _KEY,
+            _a("minutes", "integer", help="how much longer; the pipe caps it at what its config allows", minimum=1),
+            _REASON,
+        ),
+        grant="hold",
+        shadow=_HELD,
+    ),
+    Op(
+        "release_card",
+        WRITE,
+        "Let a card that is waiting on a hold go to people now — you have done what you could, or it is theirs.",
+        (_KEY, _REASON),
+        grant="hold",
+        shadow=_HELD,
+    ),
+    Op(
+        "withhold_card",
+        WRITE,
+        "Say a card that is waiting on a hold need not go to people, with the reason. It stays on the board, "
+        "and a person who disagrees sends it.",
+        (_KEY, _REASON),
+        grant="hold",
+        shadow=_HELD,
     ),
     Op(
         "hand_over",
