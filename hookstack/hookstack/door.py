@@ -134,6 +134,8 @@ class Door:
                 "the pipe's write doors are switched off: this door holds no HOOKSTACK_RELAY_ADMIN_TOKEN "
                 "(the pipe's own HOOKRELAY_ADMIN_TOKEN)"
             )
+        if service == "judge" and not self.stack.knows("judge"):
+            return "this deployment has no judge: this door is told of none (HOOKSTACK_JUDGE_URL is empty)"
         if service == "judge" and not self.settings.judge_read_token:
             return (
                 "the judge's label and ruling doors are switched off: they open when HOOKJUDGE_READ_TOKEN is set "
@@ -475,7 +477,8 @@ class Door:
             # What the chain names: the verdict about the alert, and on which
             # node its investigation lives. Both by identifier, both optional.
             origin = (out["trace"].get("origin") or {}).get("id")
-            out["judgement"] = await read(self.stack.get("judge", f"/correlations/hr-{origin}/judgement"), "judge")
+            if self.stack.knows("judge"):
+                out["judgement"] = await read(self.stack.get("judge", f"/correlations/hr-{origin}/judgement"), "judge")
             out["runs"] = {}
             for node in self.settings.nodes:
                 for named in _sessions_in(out["trace"]):
