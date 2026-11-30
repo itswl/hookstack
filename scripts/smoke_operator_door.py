@@ -23,6 +23,9 @@ WHAT IT HOLDS, in order — and the last three are the point of the door:
     unsent, and the role it would have been is still on the node;
   * what the agent hands over reaches people the way a card does: through the
     pipe, onto the chain of the alert it is about;
+  * where every alert goes is read with a grant and changed by nobody here: a
+    proposal is the pipe's own diff on a card, and this demo's config is
+    mounted read-only, so the card says a person edits the file;
   * MCP and the command line carry the same door as HTTP does;
   * the human path is as it was: three boards answer, a person's press is still
     a person's, and revoking the agent stops it on every door at once.
@@ -140,6 +143,7 @@ class Smoke:
         self.raised(by_kind)
         self.a_name_is_not_a_path()
         self.handed_over(by_kind)
+        self.routing_is_proposed()
         self.over_mcp()
         self.over_the_command_line()
         self.people_unchanged()
@@ -362,6 +366,55 @@ class Smoke:
             "both on the people's channels"
         )
 
+    def routing_is_proposed(self) -> None:
+        """Read with a grant; proposed with the pipe's own diff; applied by no operation."""
+        closed = self.op("get_routing", token=self.agent)
+        assert closed["outcome"] == "refused" and "no route grant" in closed["told"], closed
+        self.leash_call("/v1/agents/smoke-agent/grants/route", "PUT", {"mode": "shadow"})
+        sample = {"source": "inbound", "payload": json.dumps({"title": "disk 94%", "level": "high"})}
+        routing = self.op("get_routing", sample, token=self.agent)["result"]
+        assert not routing["problems"], routing["problems"]
+        assert "operator-out" in routing["config"] and routing["topology"], "the routing came back empty"
+        assert "demo-bridge-secret" not in routing["config"], "a secret written into the config reached an agent"
+        assert routing["sample"]["dry_run"] is True and routing["proposals"] == []
+
+        # `find` names ONE place: the same two lines close the alertmanager route too.
+        route = "  - name: escalate-inbound\n    source: inbound\n    send_to: [to-probe]\n    priority: "
+        change = {"find": route + "50\n", "replace": route + "51\n", "reason": "the smoke moves one priority by one"}
+        would = self.op("propose_route", {**change, **sample}, token=self.agent)
+        assert (would["outcome"], would["applied"]) == ("would_have", False), would
+        assert "-    priority: 50" in would["would"]["diff"] and "+    priority: 51" in would["would"]["diff"]
+        assert would["would"]["appliable"] is False, "this demo mounts the pipe's config read-only"
+        assert self.op("get_routing", token=self.agent)["result"]["proposals"] == [], "a shadow proposal was kept"
+
+        self.leash_call("/v1/agents/smoke-agent/grants/route", "PUT", {"mode": "enforce"})
+        filed = self.op("propose_route", {**change, **sample}, token=self.agent)
+        assert (filed["outcome"], filed["applied"]) == ("acted", True), filed
+        assert "a person" in filed["told"] and "edit the file" in filed["told"], filed["told"]
+        event_id = int(filed["result"]["event_id"])
+        card: dict[str, Any] = {}
+        for _ in range(40):  # the pipe delivers after it answers
+            chain = self.relay_get(f"/trace/{event_id}")
+            card = (
+                chain["origin"]
+                if chain["origin"]["id"] == event_id
+                else next(r for r in chain["returns"] if r["id"] == event_id)
+            )
+            if len(card.get("deliveries") or []) >= 2:
+                break
+            time.sleep(0.5)
+        assert card["source"] == "operator" and card["title"].startswith("Routing change proposed · #"), card["title"]
+        assert "-    priority: 50" in card["body"] and "A person edits the file" in card["body"], card["body"][:400]
+        after = self.op("get_routing", token=self.agent)["result"]
+        (proposal,) = after["proposals"]
+        assert (proposal["status"], proposal["proposed_by"]) == ("proposed", "agent:smoke-agent"), proposal
+        assert after["config"] == routing["config"], "proposing changed the routing"
+        self.leash_call("/v1/agents/smoke-agent/grants/route", "PUT", {"mode": "off"})
+        SAID.append(
+            f"routing: read with its grant (a written-out secret masked), a change proposed as the pipe's own diff "
+            f"on a card to people (event {event_id}), and the config exactly as it was — no operation applies one"
+        )
+
     def over_mcp(self) -> None:
         headers = {"Authorization": f"Bearer {self.agent}"}
         rpc = lambda method, params=None, extra=None: call(  # noqa: E731 — a closure over two constants
@@ -375,7 +428,12 @@ class Smoke:
         )
         assert status == 200 and hello["result"]["serverInfo"]["name"] == "hookstack", text[:200]
         status, listed, _ = rpc("tools/list")
-        assert status == 200 and len(listed["result"]["tools"]) == 30
+        ops_status, catalogue, _ = call(f"{self.door}/v1/ops", headers=headers)
+        assert status == 200 and ops_status == 200
+        tools = {tool["name"] for tool in listed["result"]["tools"]}
+        assert tools and tools == {op["name"] for op in catalogue["operations"]}, (
+            "MCP offers a tool that is not an operation, or lacks one"
+        )
         status, who, _ = rpc("tools/call", {"name": "whoami", "arguments": {}})
         assert (
             who["result"]["structuredContent"]["result"]["actor"] == "agent:smoke-agent"
@@ -384,7 +442,7 @@ class Smoke:
         # A client of a newer era asks first whether the server is newer too.
         status, probe, _ = rpc("server/discover", {}, {"MCP-Protocol-Version": "2026-07-28"})
         assert status == 200 and probe["error"]["code"] == -32601, "a newer client could not fall back to the handshake"
-        SAID.append("MCP on the same socket: the handshake, thirty tools, a call answered as the agent")
+        SAID.append("MCP on the same socket: the handshake, a tool for every operation, a call answered as the agent")
 
     def over_the_command_line(self) -> None:
         """The command line, from a bare interpreter on this host, is the same door."""

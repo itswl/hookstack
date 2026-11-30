@@ -159,6 +159,30 @@ CREATE TABLE IF NOT EXISTS pending_signatures (
     owner TEXT NOT NULL,
     expires_at REAL NOT NULL
 );
+
+-- A change to this pipe's own routing that somebody PROPOSED and nobody has
+-- applied: one exact replacement in the config file, at one place, and never
+-- the file itself — the file can carry a credential in a URL, and a ledger is
+-- backed up and exported in ways a mounted config is not. `base` and `digest`
+-- are the file's sha256 before and after, which is all a press needs to know
+-- that what it applies is what was read: the config as it stood when the
+-- change was proposed, with exactly this change in it. `put_back` is a
+-- person's word that it should not stand, and the same change is not proposed
+-- over it.
+CREATE TABLE IF NOT EXISTS config_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at REAL NOT NULL,
+    proposed_by TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    at INTEGER NOT NULL,                       -- where in the file `find` begins
+    find TEXT NOT NULL,
+    put TEXT NOT NULL,
+    base TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'proposed',   -- proposed | applied | put_back
+    decided_at REAL,
+    decided_by TEXT NOT NULL DEFAULT ''
+);
 """
 
 
@@ -1160,6 +1184,41 @@ class Store:
         cursor = await self.read.execute("SELECT * FROM silences WHERE until_ts > ? ORDER BY id DESC", (now,))
         return [dict(row) for row in await cursor.fetchall()]
 
+    # ── proposed changes to the pipe's own config ─────────────────────────
+
+    async def add_config_proposal(
+        self, *, by: str, reason: str, at: int, find: str, put: str, base: str, digest: str, now: float
+    ) -> int:
+        async with self._write():
+            cursor = await self.db.execute(
+                "INSERT INTO config_proposals (created_at, proposed_by, reason, at, find, put, base, digest)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (now, by[:120], reason[:600], at, find, put, base, digest),
+            )
+            row_id = int(cursor.lastrowid or 0)
+        return row_id
+
+    async def config_proposals(self, *, ident: int | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        """Proposals, newest first; the one with that id when one is named."""
+        cursor = await self.read.execute(
+            "SELECT * FROM config_proposals WHERE (? IS NULL OR id = ?) ORDER BY id DESC LIMIT ?",
+            (ident, ident, max(1, min(200, limit))),
+        )
+        return [dict(row) for row in await cursor.fetchall()]
+
+    async def settle_config_proposal(self, ident: int, *, was: str, now_is: str, by: str, now: float) -> bool:
+        """Move a proposal from one state to the next; False when it was not in the first.
+
+        Compare-and-set, because two presses of two cards about one proposal
+        arrive as two requests and only one of them may write the file.
+        """
+        async with self._write():
+            cursor = await self.db.execute(
+                "UPDATE config_proposals SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = ?",
+                (now_is, now, by[:120], ident, was),
+            )
+            return cursor.rowcount > 0
+
     async def resolve_ref(self, ref: str) -> int | None:
         """The event a person means, from any handle the journey left behind.
 
@@ -1448,8 +1507,8 @@ class Store:
         """Retention: this ledger must not grow forever once ALL traffic rides
         through it. An event is purgeable when it is older than the cutoff AND
         none of its deliveries is still queued — a promise in flight is never
-        deleted out from under the worker. Expired silences go with them, and
-        the card presses of events that are gone."""
+        deleted out from under the worker. Expired silences go with them, the
+        card presses of events that are gone, and config proposals that old."""
         # A batch at a time, each taking the write lock for itself and giving it
         # back. The old shape selected every purgeable id, then deleted in
         # chunks WITHOUT releasing — so chunking bought nothing but SQLite's
@@ -1496,7 +1555,17 @@ class Store:
                 (cutoff,),
             )
             presses = cursor.rowcount
-        return {"events": events, "silences": max(0, silences), "presses": max(0, presses)}
+            # And a proposed change to the config, with the pieces of the file
+            # it holds: its buttons expired within a day of its card, so past
+            # the retention nothing can act on it and it is only a copy.
+            cursor = await self.db.execute("DELETE FROM config_proposals WHERE created_at < ?", (cutoff,))
+            proposals = cursor.rowcount
+        return {
+            "events": events,
+            "silences": max(0, silences),
+            "presses": max(0, presses),
+            "proposals": max(0, proposals),
+        }
 
     # ── status view ───────────────────────────────────────────────────────
 

@@ -31,8 +31,8 @@ hold those controls responsibly:
   The pipe's board, the judge's ledger and the investigator's records already
   told an agent from a person by that prefix; through the door the prefix is
   earned rather than typed.
-- **a rung.** A service's token is all-or-nothing. An agent's token is eight
-  grants, each standing at `off`, `shadow` or `enforce`, set by a person and
+- **a rung.** A service's token is all-or-nothing. An agent's token is a set
+  of grants, each standing at `off`, `shadow` or `enforce`, set by a person and
   lowered — never raised — by the agent.
 - **a reason.** Every write carries one sentence, filed beside the act in the
   service's own record.
@@ -42,7 +42,7 @@ write, at every rung, with every outcome, is a row in the door's record, and
 every press a card could also have made is written down at the pipe, so it
 appears on the board's timeline under the agent's name.
 
-It stays small: **4,750 source lines is the ceiling** — see [Size](#size). Four
+It stays small: **5,000 source lines is the ceiling** — see [Size](#size). Four
 runtime dependencies, chosen to stay four.
 
 ## A person keeps everything they had
@@ -95,7 +95,7 @@ secret is. [Configuration](#configuration) lists what the door must be told.
 | word | what it is |
 | --- | --- |
 | **actor** | how every service is told who acted. An agent is `agent:<name>`; a person is `operator:<name>`, or an opaque id from a chat. |
-| **grant** | permission for one kind of act. Eight of them. |
+| **grant** | permission for one kind of act. [Grants, roles and rungs](#grants-roles-and-rungs) lists them. |
 | **rung** | where a grant stands: `off` (not offered), `shadow` (checked and recorded, not done), `enforce` (done). |
 | **role** | a starting set of grants at a rung: `operator`, `responder`, `reviewer`, `observer`. |
 | **the leash** | the agents, their grants, and the record of every change to either. |
@@ -113,6 +113,7 @@ secret is. [Configuration](#configuration) lists what the door must be told.
 | `investigate` | ask an investigation another turn, retry a failed one, stop one |
 | `memory` | write, review and delete runbooks; adopt queued memory lines |
 | `escalate` | give an item to people, and wake them |
+| `route` | read the pipe's routing, and propose a change to it — a person's press applies one, never an agent |
 
 | role | grants at `enforce` (the rest at `off`) |
 | --- | --- |
@@ -122,11 +123,14 @@ secret is. [Configuration](#configuration) lists what the door must be told.
 | `observer` | `escalate` — looks, and hands things to people |
 
 No role starts with `memory` except the reviewer's: a runbook is offered to
-every later investigation, so it is the widest thing an agent can write.
+every later investigation, so it is the widest thing an agent can write. And no
+role starts with `route`: where every alert goes is read, and a change to it
+proposed, by an agent a person named for exactly that.
 `hookstack agent make <name> --shadow` starts every grant the role has at
 `shadow`; `hookstack agent grant <name> <grant>=<rung>` moves one. Reads need no
-grant — an operator that cannot see the queue cannot work it — and a claim
-(`take_work`, `release_work`) touches only the door's own ledger.
+grant — an operator that cannot see the queue cannot work it — but one, which
+says so; and a claim (`take_work`, `release_work`) touches only the door's own
+ledger.
 
 **A caller may lower its own rung and nothing can raise it here.** `--dry-run`
 (or `"dry_run": true`) answers a write at `shadow`. There is no argument that
@@ -135,7 +139,7 @@ settled per request.
 
 ## The operations
 
-Thirty names, and each is the same name on every door — HTTP, MCP and the CLI.
+Each name is the same name on every door — HTTP, MCP and the CLI.
 `whoami` answers the catalogue with your rungs filled in; `hookstack
 operations` prints it.
 
@@ -151,6 +155,12 @@ operations` prints it.
 | `get_status` | one service's board data, whole |
 | `list_actions` | what was done through this door: yours; everyone's for a person with the leash key |
 | `read` | one read door of one service, by path. The paths are a closed list. |
+
+One read takes a grant, because the pipe opens it to its admin key only:
+
+| operation | grant | what it answers |
+| --- | --- | --- |
+| `get_routing` | `route` | where every alert goes: the pipe's config as it is on disk (secrets masked), its graph with the hazards the shape implies, and the changes proposed to it. With a sample `source` and `payload`, what that payload would do now. |
 
 **Claims** — the door's own ledger, no service touched:
 
@@ -177,6 +187,7 @@ the sentence is filed beside the verdict; a wake's reason is its own body:
 | `handoff` | `handoff` | hand a plan to the node that carries it out |
 | `hand_over` | `escalate` | give an item to people, with the reason |
 | `wake` | `escalate` | tell people something now |
+| `propose_route` | `route` | propose ONE replacement in the pipe's config. People get a card with the pipe's own diff and what a sample would do before and after; a person's press applies it, and puts it back. |
 
 An **approval binds to what was read**. `get_brief` names the proposal's
 version; `approve` sends that version; if the proposal changed in between, the
@@ -184,6 +195,17 @@ investigator refuses and nothing runs. At `enforce` the investigator's own
 gates — the allowlist, the risk window, the cooldown — still decide whether an
 approved procedure runs. The door never bypasses a gate; it holds the door
 open for someone new to knock.
+
+A **routing change is proposed, and a person applies it**. `propose_route`
+takes `find` — the exact text as `get_routing` shows it, in one place — and
+`replace`; the pipe validates the result as it validates any config, keeps the
+proposal with who made it and why, and the card people get carries *Apply* and
+*Put it back*. Each button names the proposal and the digest of the config
+with the change in it, so a press applies what was read or nothing: a config
+edited since is left as that edit made it. A change a person applied and put
+back is `moot` when proposed again. Where the pipe cannot write its config, or
+does not offer the `config` card action, the card carries no button and says a
+person edits the file. No operation applies a change, at any rung, for anyone.
 
 ### What a write answers
 
@@ -244,9 +266,9 @@ person's read or admin key), or as `X-Read-Token` / `X-Admin-Token` as on the
 other services. `X-Actor` names a person who holds the admin key.
 
 **MCP.** `POST /mcp` speaks MCP's Streamable HTTP transport, stateless: every
-request carries the same bearer as the HTTP routes. The thirty operations are
-the thirty tools — there is no tool that is not an operation, so there is no
-tool that mints a token — each with a JSON schema and `readOnlyHint` /
+request carries the same bearer as the HTTP routes. The operations are the
+tools — there is no tool that is not an operation, so there is no tool that
+mints a token — each with a JSON schema and `readOnlyHint` /
 `destructiveHint` annotations. The guide and the procedures are resources and
 prompts. The wire is implemented by hand (`mcp.py`, standard library JSON-RPC:
 `initialize`, `ping`, `tools/*`, `resources/*`, `prompts/*`); the official
@@ -321,7 +343,7 @@ agent never sees one**. Compose wires it; these are the pairs that must agree:
 
 | on the door | the same value on | what breaks when they do not |
 | --- | --- | --- |
-| `HOOKSTACK_RELAY_ADMIN_TOKEN` | the pipe's `HOOKRELAY_ADMIN_TOKEN` | silences, retries, and every press the board would show |
+| `HOOKSTACK_RELAY_ADMIN_TOKEN` | the pipe's `HOOKRELAY_ADMIN_TOKEN` | silences, retries, every press the board would show, and the routing — reading it and proposing a change to it |
 | `HOOKSTACK_RELAY_READ_TOKEN` | the pipe's `HOOKRELAY_READ_TOKEN` | every read of the pipe |
 | `HOOKSTACK_JUDGE_READ_TOKEN` | the judge's `HOOKJUDGE_READ_TOKEN` | every read of the judge. Empty on both: the judge's label and ruling doors are switched off, and the door says so instead of promising. |
 | `HOOKSTACK_NODE_TOKEN_<NAME>` | the investigator's `HOOKPROBE_TOKEN` | every call to that node |
@@ -346,8 +368,11 @@ the door's own ledger (`/data`), changed only through it.
 - **A pass-through.** `read` reaches a closed list of read paths, and there is
   no path to a write door except the operations. A door added to a service
   tomorrow is not an agent's until someone decides it is.
-- **The pipe's routing config** (`PUT /config`) and **an investigator's
-  `regret`** (a person's sampling review): not offered to agents, on purpose.
+- **Applying a routing change.** An agent granted `route` reads the pipe's
+  config and proposes one replacement; what applies it is a person's press on
+  the card, verified by the pipe. `PUT /config` is behind no operation.
+- **An investigator's `regret`** (a person's sampling review): not offered to
+  agents, on purpose.
 - **A chat platform.** The door names none. What an agent hands to people is an
   event in through the pipe; the pipe and its bridge decide what it looks like.
 - **Tool authority.** An MCP tool is a name. Who may run it at what rung is
@@ -370,7 +395,7 @@ to say.
 
 | module | what it holds |
 | --- | --- |
-| `catalogue.py` | the thirty operations, their arguments and schemas, the grants and roles |
+| `catalogue.py` | the operations, their arguments and schemas, the grants and roles |
 | `door.py` | each operation: its check against the read side, its write, its answer |
 | `principal.py` | who a caller is, from the credential alone |
 | `store.py` | the leash, the record, the claims, the hand-overs |
@@ -381,14 +406,12 @@ to say.
 
 ### Size
 
-**4,750 source lines is the ceiling**, and `scripts/assert_weight.py` holds
-this file to it. The door was 4,668 when the figure was restated, just above
-where it stands — the point being that the next 80 lines are a conversation
-about whether a door should hold them. (It was first set that day at 4,700,
-with the door at 4,453; the page's own leash controls and the browser's prompt
-used that room before the day was out, and the figure was moved once, in the
-open, in the weight check's own comment.) The largest module is `door.py`, and
-that is where to look first: an operation that needs more than a lookup and a
-write is probably a thing a service should do itself.
+**5,000 source lines is the ceiling**, and `scripts/assert_weight.py` holds
+this file to it. Each time the figure moved is written in that script with
+what the room bought and how much of it was code — the point being that the
+next 80 lines are a conversation about whether a door should hold them. The
+largest module is `door.py`, and that is where to look first: an operation
+that needs more than a lookup and a write is probably a thing a service should
+do itself.
 
 Tests are counted and printed, never capped.
