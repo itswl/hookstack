@@ -251,25 +251,32 @@ def _pipe_items(figures: dict[str, Any], status: dict[str, Any] | None, now: flo
 async def gather(stack: Stack) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Read every service at once. What could not be read is in `problems`."""
     problems: list[dict[str, Any]] = []
+    # Where there is no judge there is no review queue: an empty answer, and
+    # never a read that fails into `problems` on every call.
+    review: Awaitable[Any] = (
+        read_or_problem(stack.get("judge", "/disagreements", {"limit": 50}), "judge", problems)
+        if stack.knows("judge")
+        else asyncio.sleep(0, result=None)
+    )
     relay, judge, *boards = await asyncio.gather(
         asyncio.gather(
             read_or_problem(stack.get("relay", "/timeline", {"limit": 100}), "relay", problems),
             read_or_problem(stack.get("relay", "/status", {"limit": 400}), "relay", problems),
         ),
-        read_or_problem(stack.get("judge", "/disagreements", {"limit": 50}), "judge", problems),
+        review,
         *(
             asyncio.gather(
                 read_or_problem(stack.get(node, "/v1/work", {"limit": 200}), node, problems),
                 read_or_problem(stack.get(node, "/v1/remediations"), node, problems),
             )
-            for node in stack.services()[2:]
+            for node in stack.nodes()
         ),
     )
     out: dict[str, Any] = {
         "relay": {"timeline": relay[0], "status": relay[1]},
         "judge": {"queue": judge.get("queue") or [] if isinstance(judge, dict) else []},
     }
-    for node, (board, proposals) in zip(stack.services()[2:], boards, strict=True):
+    for node, (board, proposals) in zip(stack.nodes(), boards, strict=True):
         out[node] = {"board": board, "proposals": proposals}
     # A node read twice says its trouble once.
     return out, list({(p["service"], p["status"], p["detail"]): p for p in problems}.values())
@@ -288,7 +295,7 @@ async def derive(
     items: list[dict[str, Any]] = []
     unruled_more = 0
     figures: dict[str, Any] = {}
-    for node in stack.services()[2:]:
+    for node in stack.nodes():
         got = data.get(node)
         if not isinstance(got, dict):
             continue

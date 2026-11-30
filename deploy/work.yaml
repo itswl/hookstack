@@ -293,6 +293,24 @@ sources:
     fingerprint_fields: [message_id]
     dedup_window_seconds: 86400
 
+  # What an agent hands to people through the operator's door (the compose
+  # file's `door` profile). WRITTEN AND UNARMED: the door runs without it, and
+  # its `hand_over` and `wake` then say there is nowhere to hand anything.
+  # To arm it, in this order: put WORK_OPERATOR_SECRET in .env, uncomment this
+  # source and the `operator-out` route below, set
+  # WORK_DOOR_SIGNAL_URL=http://hookrelay:8100/hook/operator, and recreate the
+  # pipe and the door. Never the source before the secret: `${...}` that
+  # resolves to nothing is an unsigned door, and the probes can reach this pipe.
+  # - name: operator
+  #   secret: ${WORK_OPERATOR_SECRET}
+  #   title: "{meta.alert_name}"
+  #   body: "{analysis.summary}"
+  #   level: "{meta.importance}"
+  #   fields:
+  #     correlation_id: "{meta.correlation_id}"
+  #     actor: "{meta.actor}"
+  #     kind: "{analysis.event_type}"
+
 channels:
   # The signal, as itself. `payload: normalized` (the default, stated anyway):
   # a watch signal is an event, not a judged RESULT, so the card is built from
@@ -454,6 +472,14 @@ routes:
     send_to: [to-lark-watch]
     priority: 120
     stop: true
+
+  # The other half of the unarmed `operator` source above: what an agent hands
+  # over goes to the chat the watcher's findings go to, and stops there.
+  # - name: operator-out
+  #   source: operator
+  #   send_to: [to-lark-watch]
+  #   priority: 121
+  #   stop: true
 
   # The end of the chain. Terminal for the same reason: a report that fell
   # through to a future wildcard would be handed to a brain as though it were a

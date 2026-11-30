@@ -135,6 +135,11 @@ services:
       # eight hours from the timer, and the window would be for a different
       # day's evening.
       TZ: ${WATCH_TZ:-Asia/Singapore}
+      # Verifies what the operator's door hands to people (`--profile door`,
+      # below). Read by nothing until work.yaml's `operator` source is
+      # uncommented — and that source must not be armed while this is empty: an
+      # empty secret is an unsigned door, on the network the probes are on.
+      WORK_OPERATOR_SECRET: ${WORK_OPERATOR_SECRET:-}
       # Guards /status, /live and /topology. Empty read token means the ledger
       # answers anyone who can reach the port; empty ADMIN token fails CLOSED,
       # so the admin surface simply does not work until it is set.
@@ -960,6 +965,70 @@ services:
       THREAD_SECRET: ${LARK_THREAD_SECRET:-}
     depends_on:
       - hookrelay
+
+  # The operator's door (hookstack/README.md, docs/agents.md) for this
+  # deployment: one address and one token over the pipe and the three nodes, so
+  # an agent can work this queue beside you, as far as the grants you hand it.
+  # Off unless `--profile door`:
+  #
+  #   docker compose -p hookstack-work --env-file .env \
+  #     -f deploy/docker-compose.work.yml --profile door up -d --build hookstack
+  #
+  # Every variable below is `:-`, never `:?`: compose reads a required name in a
+  # profile nobody asked for, so one here would fail every `up` of this stack on
+  # an `.env` written before the door existed. What each empty default leaves:
+  #
+  #   WORK_DOOR_ADMIN_TOKEN  empty = no leash. Nobody can make an agent, so
+  #                          nothing writes through here; a person reads, only.
+  #   WORK_DOOR_SIGNAL_URL   empty = an agent can hand nothing to people
+  #                          (`hand_over` and `wake` say so). Arming it is the
+  #                          `operator` source in work.yaml, written there and
+  #                          commented out, plus WORK_OPERATOR_SECRET in .env.
+  #
+  # On the host-facing network ONLY. The probes read attacker-influenced text
+  # and must not reach a door that answers for four services at once; the door
+  # reaches their consoles the way your browser does, through the ingress.
+  hookstack:
+    profiles: [door]
+    build: ../hookstack
+    image: hookstack:work
+    container_name: work-hookstack
+    restart: unless-stopped
+    mem_limit: 128m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOOKSTACK_HOST: 0.0.0.0
+      HOOKSTACK_PORT: 8400
+      HOOKSTACK_DB: /data/hookstack.db
+      HOOKSTACK_ADMIN_TOKEN: ${WORK_DOOR_ADMIN_TOKEN:-}
+      # A person's read key. It falls back to the consoles' own token and never
+      # to nothing: this door joins what the pipe and three consoles each ask a
+      # credential for, and open reads here would answer for all of them.
+      HOOKSTACK_READ_TOKEN: ${WORK_DOOR_READ_TOKEN:-${HOOKPROBE_TOKEN:-}}
+      HOOKSTACK_RELAY_URL: http://hookrelay:8100
+      HOOKSTACK_RELAY_READ_TOKEN: ${WORK_READ_TOKEN:-}
+      # Empty when the pipe's own admin key is: its silences and retries are
+      # then switched off at both ends, and the door says which knob opens them.
+      HOOKSTACK_RELAY_ADMIN_TOKEN: ${WORK_ADMIN_TOKEN:-}
+      # This shape has no judge. Set AND empty on purpose: unset, the door looks
+      # for one at its default address on every read.
+      HOOKSTACK_JUDGE_URL: ""
+      HOOKSTACK_NODES: plan=http://probe-ingress:8088,watch=http://probe-ingress:8089,work=http://probe-ingress:8090
+      HOOKSTACK_NODE_TOKEN: ${HOOKPROBE_TOKEN:-}
+      HOOKSTACK_SIGNAL_URL: ${WORK_DOOR_SIGNAL_URL:-}
+      HOOKSTACK_SIGNAL_SECRET: ${WORK_OPERATOR_SECRET:-}
+      HOOKSTACK_BOARD_URL: ${WORK_DOOR_BOARD_URL:-http://127.0.0.1:8100}
+      TZ: ${WATCH_TZ:-Asia/Singapore}
+    volumes:
+      - ../work-data/hookstack:/data
+    ports:
+      - "127.0.0.1:8400:8400"
+    networks: [default]
+    depends_on:
+      - hookrelay
+      - doors
 
   watch-timer:
     image: hookprobe:work

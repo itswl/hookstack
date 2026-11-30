@@ -59,6 +59,17 @@ content survived, cherry-pick unpushed work onto the rewrite, never
 force-push. The `patrols/` directory on a deploy host is deploy-local and
 untracked — coordinate ownership before editing it.
 
+## A merge is made in the checkout
+
+`git merge --no-ff <branch> -m "Merge pull request #N (<branch>): <one
+sentence>"` on an up-to-date `main`, then push; the host closes the pull
+request as merged when the push lands. Never the host's merge button, `gh pr
+merge`, or a native merge tool. A merge the host makes is authored under
+whatever the account's profile says and committed by the host — an identity
+this checkout never configured — and merges reached `main` that way before
+anybody compared a merge commit's author with the commits beside it. They stay
+as they are: the repository has forks, so a rewrite would purge nothing.
+
 ## Verify at the point of consumption
 
 The recurring bug shape here is a value computed correctly and dropped on the
