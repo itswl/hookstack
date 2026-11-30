@@ -32,8 +32,15 @@ SKILL_ARGS: dict[str, tuple[tuple[str, str], ...]] = {
 
 
 @lru_cache(maxsize=1)
-def _skill_names() -> tuple[str, ...]:
-    return tuple(sorted(path.stem for path in (HERE / "skills").glob("*.md")))
+def _skill_files() -> dict[str, Path]:
+    """Each procedure's file, found on disk at first use.
+
+    A name that comes from a caller — an MCP resource URI, a prompt's name — is
+    only ever a KEY into this, never a piece of a path. So a caller can name a
+    procedure that exists or nothing, and no file outside `content/skills` is
+    reachable through one, whatever it sends.
+    """
+    return {path.stem: path for path in sorted((HERE / "skills").glob("*.md"), key=lambda path: path.stem)}
 
 
 def _read(path: Path) -> str:
@@ -46,13 +53,12 @@ def guide() -> str:
 
 def skill(name: str) -> str | None:
     """One procedure's text, or None when there is no such procedure."""
-    if name not in _skill_names():
-        return None
-    return _read(HERE / "skills" / f"{name}.md")
+    path = _skill_files().get(name)
+    return None if path is None else _read(path)
 
 
 def skill_names() -> tuple[str, ...]:
-    return _skill_names()
+    return tuple(_skill_files())
 
 
 def resources() -> list[dict[str, Any]]:

@@ -291,3 +291,48 @@ def test_the_skills_are_listed_as_resources_and_as_prompts_with_the_same_names()
     started = content.prompt("shift-review", {"hours": "6"})
     assert started is not None and started["messages"][0]["content"]["text"].endswith("hours: 6")
     assert content.prompt("no-such-skill") is None
+
+
+# A name as a caller might spell it to walk out of `content/skills`: up a level,
+# to the guide beside it, to the package, to the machine. `guide` and `app` are
+# real files one and two levels up, so a name that became a path would find them.
+HOSTILE = (
+    "../guide",
+    "../../app",
+    "../../app.py",
+    "work-the-queue/../../guide",
+    "/etc/passwd",
+    "work-the-queue.md",
+    "./work-the-queue",
+    "work-the-queue\x00",
+    "WORK-THE-QUEUE",
+    "",
+    ".",
+    "..",
+)
+
+
+def test_a_name_from_a_caller_is_a_key_and_never_a_piece_of_a_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An MCP client names a resource and a prompt, and the name is the caller's
+    to spell. It selects one of the files found on disk or nothing: no spelling
+    of it is joined into a path, so nothing outside `content/skills` is readable
+    through one. Held on what is READ, not on what comes back — a join that
+    happened to miss would return None all the same."""
+    opened: list[str] = []
+    real = content._read
+
+    def watched(path: object) -> str:
+        opened.append(str(path))
+        return real(path)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(content, "_read", watched)
+    for name in HOSTILE:
+        assert content.skill(name) is None, name
+        assert content.prompt(name) is None, name
+        assert content.read_resource(content.SKILL_URI + name) is None, name
+    assert opened == [], f"a caller's spelling reached the filesystem: {opened}"
+
+    # And a real name opens exactly the one file found for it, inside the directory.
+    assert (content.skill("shift-review") or "").startswith("# ")
+    skills = (content.HERE / "skills").resolve()
+    assert opened == [str(skills / "shift-review.md")]

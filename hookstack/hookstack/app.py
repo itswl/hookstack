@@ -333,17 +333,20 @@ def create_app(settings: Settings | None = None, *, store: Store | None = None, 
             raise HTTPException(status_code=400, detail="the page's seal did not match: open the page again")
         name, move = form.get("agent", ""), form.get("move", "")
         grant, mode = form.get("grant", ""), form.get("mode", "")
-        try:
-            if move == "revoke":
-                row = await app.state.store.revoke_agent(name, by=who.actor, at=time.time())
-            elif move == "grant" and grant in GRANTS and mode in MODES:
-                row = await app.state.store.set_grant(name, grant, mode, by=who.actor, at=time.time())
-            else:
-                raise ValueError("no such move: the page offers one grant at one rung, and revoke")
-            if row is None:
-                raise ValueError(f"no live agent called {name!r}")
-        except ValueError as exc:
-            return HTMLResponse(await _page(app.state, who, notice=str(exc)), status_code=400)
+        # What the page says when it will not move is a sentence written HERE.
+        # Never an exception's text: one raised further in may name a path or a
+        # library, and this answer is HTML in a person's browser.
+        now, gone = time.time(), f"no live agent called {name!r}"
+        if move == "revoke":
+            moved = await app.state.store.revoke_agent(name, by=who.actor, at=now)
+            problem = gone if moved is None else ""
+        elif move == "grant" and grant in GRANTS and mode in MODES:
+            moved = await app.state.store.set_grant(name, grant, mode, by=who.actor, at=now)
+            problem = gone if moved is None else ""
+        else:
+            problem = "no such move: the page offers one grant at one rung, and revoke"
+        if problem:
+            return HTMLResponse(await _page(app.state, who, notice=problem), status_code=400)
         logger.info("%s %s by %s, from the page", move, name, who.actor)
         return RedirectResponse("/", status_code=303)  # see it again, empty-handed: a refresh posts nothing twice
 
