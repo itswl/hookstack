@@ -77,7 +77,8 @@ class Settings:
     relay_read_token: str = ""
     # The pipe's admin key: its silences, its retries and the door every press is written down at.
     relay_admin_token: str = ""
-    # The judge's address.
+    # The judge's address; set and empty where a deployment has no judge.
+    # None is read then, and its two operations say so.
     judge_url: str = "http://127.0.0.1:8200"
     # The judge's one token, for its reads.
     # When it is set on the judge, it opens the judge's label and ruling doors too.

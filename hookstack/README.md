@@ -329,7 +329,11 @@ agent never sees one**. Compose wires it; these are the pairs that must agree:
 
 `HOOKSTACK_SIGNAL_URL` empty means an agent cannot hand anything over;
 `HOOKSTACK_BOARD_URL` set puts a link to the pipe's board on every hand-over
-card. What an agent may do is **not** configuration: it is the leash, kept in
+card. `HOOKSTACK_JUDGE_URL` set and empty means the deployment has no judge:
+none is read, the queue says nothing about one, and `label` and
+`rule_judgement` answer that there is none — the work shape in
+[docs/deployments.md](../docs/deployments.md) routes with no brain behind the
+pipe. What an agent may do is **not** configuration: it is the leash, kept in
 the door's own ledger (`/data`), changed only through it.
 
 ## What is deliberately not here

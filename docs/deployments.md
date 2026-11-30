@@ -439,6 +439,25 @@ own comment lists what `.env` must hold), and `docker-compose.yml` at the root
 carries it with demo values. Neither deployment shape ran it: both ran as
 recorded above, and were retired or left as they were before 2026-11-30.
 
+The work shape carries it too, **off**: `deploy/docker-compose.work.yml` has the
+door behind `--profile door`, and three things about that shape decided how.
+
+- **It has no judge.** The door is told so (`HOOKSTACK_JUDGE_URL` set and
+  empty), reads none, and says nothing about one in the queue.
+- **The probes must not reach it.** They read attacker-influenced text, and the
+  door answers for the pipe and three consoles at once. It sits on the
+  host-facing network only and reaches the consoles the way a browser does,
+  through the ingress; its reads fall back to the consoles' own token and are
+  never open.
+- **Nothing in it is required.** An `.env` written before the door existed
+  still brings the stack up, profile or no profile. With no
+  `WORK_DOOR_ADMIN_TOKEN` there is no leash, so no agent can be made and
+  nothing writes; with no `WORK_DOOR_SIGNAL_URL` an agent can hand nothing to
+  people. The `operator` source and its route are written in `deploy/work.yaml`
+  and commented out, with the order to arm them in: the secret first, because
+  a source whose `${...}` resolves to nothing is an unsigned door on the
+  network the probes are on.
+
 ## What to read next
 
 - [`docs/containment.md`](containment.md) — every boundary an agent runs behind,
