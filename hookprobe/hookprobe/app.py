@@ -68,7 +68,7 @@ from hookprobe.files import system_prompt_path
 from hookprobe.live import Live
 from hookprobe.retention import prune, prune_scratch
 from hookprobe.runs import INFERRED_BY_PREFIX, RUNNING, Run, turn_cost
-from hookprobe.service import NotResumableError, NoTurnRunningError, RunBusyError, RunService
+from hookprobe.service import PERSON_RULED, NotResumableError, NoTurnRunningError, RunBusyError, RunService
 from hookprobe.settings import Settings
 from hookprobe.wire import constant_time_eq
 
@@ -435,7 +435,7 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except PermissionError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
+            raise HTTPException(status_code=409, detail=PERSON_RULED) from exc
         return {"ruling": want, "consequence": events._consequence(reconsidered)}
 
     @app.post("/v1/runs/rulings", dependencies=[Depends(require_token)])
@@ -471,8 +471,8 @@ def create_app(settings: Settings, service: RunService) -> FastAPI:
                 except ValueError:
                     results["rejected"].append({"sessionKey": key, "reason": "the ruling was refused"})
                     continue
-                except PermissionError as exc:
-                    results["rejected"].append({"sessionKey": key, "reason": str(exc)})
+                except PermissionError:
+                    results["rejected"].append({"sessionKey": key, "reason": PERSON_RULED})
                     continue
                 except LookupError:
                     results["unknown"].append(str(key))
