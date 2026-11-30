@@ -18,7 +18,13 @@ use; at `shadow` you may try it and must report it as not done.
    on it — or `withhold_card(key, reason)` when it need not reach anyone, and
    only when you could defend that to the person who would have been woken.
    When in doubt, do nothing: the card goes out on its own.
-3. For each other item, oldest first — skip one that is `taken` by another
+3. An `investigation_offered` item has a clock too, until somebody takes it.
+   Take one only if you can actually look: `take_investigation(node, session,
+   reason)` hands you the brief. Report what you found and how you found it
+   with `report_investigation` — the commands you ran belong in the report,
+   because nobody else recorded them — or give it back with `failure` and a
+   sentence. Do not report what you did not check.
+4. For each other item, oldest first — skip one that is `taken` by another
    agent, and one you handed over earlier in this pass:
    1. `take_work(key)`. If it comes back `taken: false`, leave that item alone.
    2. `get_brief(key)`. Read the whole brief before deciding: the report, the
@@ -40,7 +46,7 @@ use; at `shadow` you may try it and must report it as not done.
       - `would_have` — it was a shadow run; record it as not done;
       - `moot` or `refused` — read `told`; do not repeat the same call.
    5. `release_work(key)` unless you handed it over.
-4. If you cannot settle an item, or should not, call `hand_over(key, reason)`.
+5. If you cannot settle an item, or should not, call `hand_over(key, reason)`.
    The reason is what a person will read first: say what the item is, what you
    found, and what decision is theirs.
 
