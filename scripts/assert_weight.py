@@ -349,7 +349,22 @@ CEILINGS: dict[str, tuple[int, Path]] = {
     # +~221 source, of which most is the store's two split views and the
     # docstrings saying why a person's press is never counted as an agent's.
     # The doctrine question: a router records a press, it does not make one.
-    "hookrelay": (7000, Path("hookrelay/README.md")),
+    # 7000 -> 7300 the same day, for a change to the config PROPOSED, and
+    # applied by a person's press: `POST /config/proposals` takes one
+    # replacement, validates it exactly as `PUT /config` does, keeps who
+    # proposed it and why, and answers the diff a person will read; the
+    # `config` card action applies it — and puts it back — only onto the config
+    # as it stood, bound to the digest of the file with the change in it.
+    # Split: +311 source, +228 code, so the doctrine question is argued for
+    # those lines. This is the pipe's own config surface and its own button,
+    # and it reads no alert: the sample a proposal may carry goes through the
+    # dry run /explain already was. It is here and not in the operator's door
+    # because of who the door talks to. The component an agent can reach holds
+    # no code that writes the config (its suite asserts the absence), and the
+    # component that writes it listens only to a button it signed for a card a
+    # person read. The diff anywhere else would also make what is read and what
+    # is applied two computations.
+    "hookrelay": (7300, Path("hookrelay/README.md")),
     # 2900 -> 3000 on 2026-08-21, for the judge's second axis (`wake_someone`).
     # Raised rather than trimmed because the thing that pushed it over is the one
     # measurement that says whether this service earns its model calls at all:
@@ -446,7 +461,16 @@ CEILINGS: dict[str, tuple[int, Path]] = {
     # learned to say what it would have sent — 215 lines, each looked at. A
     # ceiling that leaves 26 is one that moves on the next fix, so it was
     # restated once here, in the open, rather than quietly next month.
-    "hookstack": (4750, Path("hookstack/README.md")),
+    # 4750 -> 5000 the same day, for where every alert goes: `get_routing`, the
+    # one read behind a grant, and `propose_route`, a write that files a change
+    # at the pipe, sends people the card, and applies nothing at any rung.
+    # Split: +193 source, +156 code (the path check of that day, PR #83, fitted
+    # under the old figure). The door's own question — is this one call to a
+    # door a service has, or a thing the service should do itself — is answered
+    # by where the weight went: the validation, the diff, the digest and the
+    # press are the pipe's (+311 there). What is here is two catalogue entries,
+    # their handlers, and the words on the card.
+    "hookstack": (5000, Path("hookstack/README.md")),
 }
 UNCAPPED = ("hookprobe",)
 

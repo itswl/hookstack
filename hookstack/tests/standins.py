@@ -525,6 +525,13 @@ class Relay:
         self.chains: list[dict[str, Any]] = []
         # `/trace/{ref}` answers, by every handle a test wants to reach one with.
         self.traces: dict[str, dict[str, Any]] = {}
+        # The routing: the file as the pipe would show it, the changes proposed
+        # to it, and whether a press could apply one here.
+        self.config_yaml = "routes:\n  - name: operator-out\n    source: operator\n    send_to: [ops]\n"
+        self.proposals: list[dict[str, Any]] = []
+        self.proposing: list[dict[str, Any]] = []  # every body the proposal door was sent, dry runs too
+        self.appliable = True
+        self.explained: list[tuple[str, Any]] = []
         g = _guard(self.check)
         self.app = Starlette(
             routes=[
@@ -538,13 +545,16 @@ class Relay:
                 Route("/silences/{ident}", g(self.end_silence), methods=["DELETE"]),
                 Route("/deliveries/{ident}/retry", g(self.retry), methods=["POST"]),
                 Route("/actions", g(self.press), methods=["POST"]),
+                Route("/config", g(self.config), methods=["GET"]),
+                Route("/config/proposals", g(self.propose), methods=["GET", "POST"]),
+                Route("/explain/{source}", g(self.explain), methods=["POST"]),
             ]
         )
 
     def check(self, request: Request) -> Response | None:
         """The pipe's two keys: read opens the feeds, admin the ledger doors —
         and an unset admin key means those doors do not exist."""
-        privileged = request.method != "GET" or request.url.path == "/topology"
+        privileged = request.method != "GET" or request.url.path in ("/topology", "/config", "/config/proposals")
         if privileged:
             if not self.admin:
                 return _refused("admin token required", 403)
@@ -708,6 +718,62 @@ class Relay:
             }
         )
         return JSONResponse({"recorded": True, "jti": f"j{len(self.presses)}", "event_id": None, "hop_id": None})
+
+    async def config(self, request: Request) -> Response:
+        return JSONResponse({"path": "/etc/hookrelay/config.yaml", "yaml": self.config_yaml})
+
+    async def explain(self, request: Request) -> Response:
+        self.explained.append((request.path_params["source"], await request.json()))
+        if request.path_params["source"] not in ("inbound", "alertmanager"):
+            return _refused("unknown source", 404)
+        return JSONResponse({"dry_run": True, "outcome": "skipped", "skip_code": "no_route", "steps": []})
+
+    async def propose(self, request: Request) -> Response:
+        """One replacement, validated the way the pipe validates it: one place,
+        nothing a person already put back, and nothing kept on a dry run."""
+        if request.method == "GET":
+            return JSONResponse({"proposals": list(reversed(self.proposals))})
+        body: dict[str, Any] = await request.json()
+        self.proposing.append(body)
+        find, put = str(body.get("find") or ""), str(body.get("replace") or "")
+        places = self.config_yaml.count(find) if find else 0
+        if places != 1:
+            return _refused(f"`find` must name exactly one place in the config; it matches {places}", 400)
+        digest = hashlib.sha256(self.config_yaml.replace(find, put).encode()).hexdigest()
+        for row in self.proposals:
+            if row["digest"] == digest and row["status"] == "put_back":
+                return _refused(
+                    f"proposal #{row['id']}, this exact change, was applied and put back by "
+                    f"{row['decided_by']}: their word on it stands",
+                    409,
+                )
+        answer: dict[str, Any] = {
+            "diff": f"--- the config\n+++ proposed\n-{find}+{put}",
+            "changes": 2,
+            "digest": digest,
+            "appliable": self.appliable,
+        }
+        if body.get("sample"):
+            answer["sample"] = {
+                "source": body["sample"]["source"],
+                "before": {"outcome": "skipped", "skip_code": "no_route"},
+                "after": {"outcome": "routed", "channels": ["ops"]},
+            }
+        if body.get("dry_run"):
+            return JSONResponse({"dry_run": True, **answer})
+        row = {
+            "id": len(self.proposals) + 1,
+            "status": "proposed",
+            "proposed_by": body.get("by"),
+            "reason": body.get("reason", ""),
+            "created_at": time.time(),
+            "decided_by": "",
+            "find": find,
+            "put": put,
+            "digest": digest,
+        }
+        self.proposals.append(row)
+        return JSONResponse({"id": row["id"], "already": False, **answer})
 
     async def signal(self, request: Request) -> Response:
         raw = await request.body()

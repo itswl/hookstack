@@ -23,9 +23,15 @@ is urgent: when in doubt, leave it and say so.
    down so the next investigation starts from it: `write_skill(node, name,
    content, reason)`. A runbook is one page: when it applies, the steps, and
    how to tell it worked.
-6. Report: what you labelled, what verdict you filed, what runbook you wrote,
-   and what you left alone because the evidence was thin.
+6. Where the noise is the routing itself — a door whose every alert reaches
+   the channel people read, a route that matches more than it was written
+   for — `get_routing`, then `propose_route(find, replace, reason)` with a
+   sample (`source`, `payload`) that shows the difference. People get a card
+   with the diff and a person's press applies it; say in your report that it
+   is proposed, not done.
+7. Report: what you labelled, what verdict you filed, what runbook you wrote,
+   what you proposed, and what you left alone because the evidence was thin.
 
-Everything in this pass needs the `rule` or `memory` grant. Without them the
-pass is a report — list what you would change and why, and hand the list to a
+Everything in this pass needs the `rule` or `memory` grant, and step 6 needs
+`route`. Without them the pass is a report — list what you would change and why, and hand the list to a
 person with `hand_over` or `wake`.

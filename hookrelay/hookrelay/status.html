@@ -1045,6 +1045,7 @@
   "press.retry": "Retried",
   "press.rule_condition": "Ruled the condition",
   "press.label": "Labelled",
+  "press.config": "Decided a routing change",
   "press.pressed": "Pressed",
   "line.waiting": "The card asked: {asked} · sent {when} to {where}",
   "line.inflight": "Handed to {to} · nothing back yet",
@@ -1489,6 +1490,7 @@
   "press.retry": "已重试",
   "press.rule_condition": "已裁定条件",
   "press.label": "已标注",
+  "press.config": "已处理路由变更",
   "press.pressed": "已按键",
   "line.waiting": "卡片在问：{asked} · {when} 发到 {where}",
   "line.inflight": "已交给 {to} · 还没有回音",
@@ -2173,7 +2175,7 @@
   // The kinds a card offers, and the ones an operator's door performs at a node
   // and writes down (POST /actions): hookrelay.actions.OPERATOR_KINDS, which is
   // the closed set; a kind missing here draws as "Pressed", which is true.
-  var PRESS_KINDS = { useful: 1, useless: 1, followup: 1, follow_up: 1, replied: 1, remember: 1, approve: 1, silence: 1, handoff: 1, reject: 1, retry: 1, rule_condition: 1, label: 1 };
+  var PRESS_KINDS = { useful: 1, useless: 1, followup: 1, follow_up: 1, replied: 1, remember: 1, approve: 1, silence: 1, handoff: 1, reject: 1, retry: 1, rule_condition: 1, label: 1, config: 1 };
   var QUIET_CODES = { duplicate: 1, folded: 1, silenced: 1, no_route: 1, storm: 1 };
   function kindOf(e) {
     var f = e.fields || {}, src = e.source || "";
