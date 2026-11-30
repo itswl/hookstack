@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import difflib
+import errno
 import hashlib
 import html
 import json
@@ -50,39 +51,32 @@ from hookrelay.store import _ACTION_SOURCE, Store, button_labels, now_ts
 from hookrelay.timeline import render as render_timeline
 from hookrelay.topology import render as render_topology
 
-# A `secret:` whose value is written out rather than referenced. Empty values and
-# ${REFS} are excluded in the pattern itself, not filtered afterwards, so the one
-# thing this must never do — mask an unsigned door into looking like a signed one
-# — cannot happen through a later edit to the replacement.
-# `[ \t]*`, never `\s*`: under re.MULTILINE, `\s` matches a newline, so a `\s*`
-# prefix lets a match START on an earlier line and slide past the lookaheads
-# below — which it did, masking both `${REF}` and `""` on the first attempt.
-_INLINE_SECRET = re.compile(
-    # Each lookahead tolerates leading whitespace ITSELF, because the `[ \t]*`
-    # in the prefix can backtrack to zero — which let the check run one space
-    # early and miss both `${` and `""`, masking the two things it must not.
-    r"^([ \t]*(?:-[ \t]+)?secret:[ \t]*)"
-    r"(?![ \t]*\$\{)"  # a reference: the name is the useful part, the value is elsewhere
-    r"(?![ \t]*$)"  # no value at all
-    r"""(?![ \t]*(?:""|'')[ \t]*$)"""  # an explicitly EMPTY secret = an unsigned door, a fact to show
-    r".+?[ \t]*$",
-    re.MULTILINE,
-)
-_SECRET_LINE = re.compile(r"^([ \t]*(?:-[ \t]+)?secret:[ \t]*)(.*)$")
-_BLOCK_SCALAR = re.compile(r"^[|>][+-]?\d*[ \t]*(?:#.*)?$")
+# A `secret:` whose value is written out rather than referenced is masked; an
+# empty one and a ${REF} are not — the one thing this must never do is mask an
+# unsigned door into looking like a signed one, so those are decided in the code
+# below and not filtered after a pattern has already matched.
+#
+# The key is all a pattern finds here, and it is anchored with nothing after
+# the colon. Everything past it is read with string methods: this text is no
+# longer only the operator's own file — a proposed change to the config goes
+# through it (`/config/proposals`) — and the patterns this replaced took time
+# quadratic in a run of blanks after `secret:`, which a caller could choose.
+_SECRET_KEY = re.compile(r"[ \t]*(?:-[ \t]+)?secret:")
+_BLOCK_SCALAR = re.compile(r"[|>][+-]?\d*[ \t]*(?:#.*)?")
 
 
 def _redact_secrets(text: str) -> str:
     """Mask `secret:` values, inline and block, leaving the rest byte-identical.
 
-    A regex over the raw text rather than a YAML round-trip on purpose: the
-    configs in this family carry their reasoning in comments, and a re-emit
+    Read from the raw text rather than through a YAML round-trip on purpose:
+    the configs in this family carry their reasoning in comments, and a re-emit
     would drop every one of them to redact a line that is usually `${NAME}`
     anyway.
 
-    Block scalars are handled line by line because the inline pattern only sees
-    the `|` and would hand the indented body back verbatim — a credential in
-    plain sight on an endpoint whose docstring promises redaction.
+    Block scalars are handled as blocks because the key's own line holds only
+    the `|`: masking that line alone would hand the indented body back verbatim
+    — a credential in plain sight on an endpoint whose docstring promises
+    redaction.
     """
     lines = text.splitlines(keepends=True)
     out: list[str] = []
@@ -90,11 +84,17 @@ def _redact_secrets(text: str) -> str:
     while index < len(lines):
         line = lines[index]
         bare = line.rstrip("\r\n")
-        match = _SECRET_LINE.match(bare)
-        if match and _BLOCK_SCALAR.match(match.group(2).strip()):
-            out.append(f"{match.group(1)}<redacted>\n")
+        key = _SECRET_KEY.match(bare)
+        index += 1
+        if key is None:
+            out.append(line)
+            continue
+        rest = bare[key.end() :]
+        value = rest.strip(" \t")
+        shown = bare[: len(bare) - len(rest.lstrip(" \t"))]  # the key and the blanks after it
+        if _BLOCK_SCALAR.fullmatch(rest.strip()):
+            out.append(f"{shown}<redacted>\n")
             key_indent = len(bare) - len(bare.lstrip(" \t"))
-            index += 1
             # The body is indented deeper than the key. A blank line belongs to
             # the block; the next key at the same indent does not.
             while index < len(lines):
@@ -102,9 +102,10 @@ def _redact_secrets(text: str) -> str:
                 if body.strip() and len(body) - len(body.lstrip(" \t")) <= key_indent:
                     break
                 index += 1
-            continue
-        out.append(_INLINE_SECRET.sub(lambda m: f"{m.group(1)}<redacted>", line))
-        index += 1
+        elif value and not value.startswith("${") and value not in ('""', "''"):
+            out.append(f"{shown}<redacted>{line[len(bare) :]}")
+        else:
+            out.append(line)
     return "".join(out)
 
 
@@ -118,6 +119,15 @@ logger = logging.getLogger("hookrelay.app")
 # What `POST /actions` will read: a press is a few handles and a sentence, and a
 # body larger than this is not a press.
 _PRESS_MAX_BYTES = 64 * 1024
+
+# Why a config file could not be replaced, in this pipe's own words.
+_UNWRITABLE = {
+    errno.EROFS: "Read-only file system",
+    errno.EACCES: "Permission denied",
+    errno.EPERM: "Operation not permitted",
+    errno.EBUSY: "Device or resource busy",
+    errno.ENOSPC: "No space left on device",
+}
 
 # How large a proposed change to the config may be: what a person can read on
 # a card, whole. A change that needs more than this needs a person at the file.
@@ -1289,8 +1299,13 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
             if tmp_name:
                 with contextlib.suppress(OSError):
                     os.unlink(tmp_name)
+            # The reason is chosen from this table by the error's NUMBER, and the
+            # error's own text goes to the log: this sentence is read on a card
+            # and in an API answer, and an exception's text is not ours to send.
+            logger.warning("the config file could not be written: %s", error)
+            why = _UNWRITABLE.get(error.errno or 0, "the write failed")
             return (
-                f"the config file cannot be written here ({error.strerror or error}) — "
+                f"the config file cannot be written here ({why}) — "
                 "edit it where it is mounted from, then POST /config/reload"
             )
         app.state.config = candidate

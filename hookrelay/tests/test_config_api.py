@@ -229,6 +229,16 @@ async def test_a_config_that_cannot_be_written_is_a_409_and_changes_nothing(file
     response = await file_client.put("/config", content=BETTER_YAML, headers=ADMIN)
     assert response.status_code == 409
     assert "Read-only file system" in response.json()["detail"] and "/config/reload" in response.json()["detail"]
+
+    # The reason is this pipe's own sentence, chosen by the error's number. An
+    # exception's text is not: it names paths, and since a card can carry this
+    # answer too it would be sent to a chat.
+    def odd(src, dst):
+        raise OSError(5, f"Input/output error: {dst} on /dev/disk-with-a-name")
+
+    monkeypatch.setattr(app_mod.os, "replace", odd)
+    unknown = (await file_client.put("/config", content=BETTER_YAML, headers=ADMIN)).json()["detail"]
+    assert "(the write failed)" in unknown and "disk-with-a-name" not in unknown and "Input/output" not in unknown
     assert "extra" not in file_client.config_path.read_text()
     assert not list(file_client.config_path.parent.glob("*.tmp")), "the temp file is cleaned up"
     summary = (await file_client.get("/config", headers=ADMIN)).json()["yaml"]

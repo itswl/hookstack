@@ -88,3 +88,28 @@ def test_a_block_scalar_secret_is_masked_with_its_body() -> None:
     assert "secret: <redacted>" in out
     assert 'title: "{meta.alert_name}"' in out, "the next key survived"
     assert "secret: ${REAL_SECRET}" in out, "a reference still shows its name"
+
+
+def test_windows_line_ends_stay_and_an_unsigned_door_stays_visible_on_them() -> None:
+    """Found on 2026-11-30 while the patterns this replaced were being taken
+    out: on a file with CRLF line ends they read the carriage return as a
+    value. So an EMPTY secret — an unsigned door, the one fact this must never
+    hide — came back as `<redacted>`, and every masked line lost its `\r`."""
+    crlf = 'sources:\r\n  - name: a\r\n    secret:\r\n  - name: b\r\n    secret: ""\r\n    secret: hunter2\r\n'
+    out = _redact_secrets(crlf)
+    assert out == crlf.replace("hunter2", "<redacted>")
+    assert _redact_secrets(crlf.replace("\r\n", "\r")) == out.replace("\r\n", "\r"), "bare carriage returns too"
+
+
+def test_masking_takes_time_in_proportion_to_the_text() -> None:
+    """The text is no longer only the operator's file: a proposed change to the
+    config is masked on the way in (`POST /config/proposals`), and the patterns
+    this replaced were quadratic in a run of blanks after `secret:` — 4,000 of
+    them took 70 ms, which makes 200,000 a matter of minutes on the event loop."""
+    import time
+
+    hostile = "secret:a" + "\t" * 200_000 + "b\n" + "- secret:" + " \t" * 100_000 + "x"
+    started = time.perf_counter()
+    out = _redact_secrets(hostile)
+    assert time.perf_counter() - started < 2.0, "masking went quadratic again"
+    assert out == "secret:<redacted>\n- secret:" + " \t" * 100_000 + "<redacted>"
