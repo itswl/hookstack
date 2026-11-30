@@ -599,9 +599,10 @@ class Config:
                     raise ConfigError(f"card_actions.{name}: forward_by_source names {door!r}, which is not a source")
             if forward_to and by_source:
                 raise ConfigError(f"card_actions.{name}: forward_to or forward_by_source, not both")
-            if not forward_to and not by_source and name != "silence":
+            if not forward_to and not by_source and name not in actions.OWN_KINDS:
                 raise ConfigError(
-                    f"card_actions.{name}: needs forward_to — only 'silence' is something the pipe can do itself"
+                    f"card_actions.{name}: needs forward_to — only "
+                    f"{' and '.join(actions.OWN_KINDS)} are something the pipe can do itself"
                 )
             card_actions[name] = CardAction(
                 kind=name, forward_to=forward_to, params=dict(spec.get("params") or {}), forward_by_source=by_source

@@ -7,6 +7,7 @@ Endpoints:
     DELETE /silences/{id}
     POST /card-action     a button pressed on a card (signed token)
     POST /actions         a press that happened off a card, written down (admin token)
+    POST /config/proposals  one change to the config, for a person to apply from a card (admin token)
     GET  /healthz
 """
 
@@ -14,12 +15,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import difflib
+import errno
+import hashlib
 import html
 import json
 import logging
 import mimetypes
 import os
-import re
 import tempfile
 import uuid
 from collections.abc import AsyncIterator
@@ -27,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import yaml
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -46,39 +50,61 @@ from hookrelay.store import _ACTION_SOURCE, Store, button_labels, now_ts
 from hookrelay.timeline import render as render_timeline
 from hookrelay.topology import render as render_topology
 
-# A `secret:` whose value is written out rather than referenced. Empty values and
-# ${REFS} are excluded in the pattern itself, not filtered afterwards, so the one
-# thing this must never do — mask an unsigned door into looking like a signed one
-# — cannot happen through a later edit to the replacement.
-# `[ \t]*`, never `\s*`: under re.MULTILINE, `\s` matches a newline, so a `\s*`
-# prefix lets a match START on an earlier line and slide past the lookaheads
-# below — which it did, masking both `${REF}` and `""` on the first attempt.
-_INLINE_SECRET = re.compile(
-    # Each lookahead tolerates leading whitespace ITSELF, because the `[ \t]*`
-    # in the prefix can backtrack to zero — which let the check run one space
-    # early and miss both `${` and `""`, masking the two things it must not.
-    r"^([ \t]*(?:-[ \t]+)?secret:[ \t]*)"
-    r"(?![ \t]*\$\{)"  # a reference: the name is the useful part, the value is elsewhere
-    r"(?![ \t]*$)"  # no value at all
-    r"""(?![ \t]*(?:""|'')[ \t]*$)"""  # an explicitly EMPTY secret = an unsigned door, a fact to show
-    r".+?[ \t]*$",
-    re.MULTILINE,
-)
-_SECRET_LINE = re.compile(r"^([ \t]*(?:-[ \t]+)?secret:[ \t]*)(.*)$")
-_BLOCK_SCALAR = re.compile(r"^[|>][+-]?\d*[ \t]*(?:#.*)?$")
+# A `secret:` whose value is written out rather than referenced is masked; an
+# empty one and a ${REF} are not — the one thing this must never do is mask an
+# unsigned door into looking like a signed one, so those are decided in the code
+# below and not filtered after a pattern has already matched.
+#
+# No pattern is involved: the text is read with string methods. It is no longer
+# only the operator's own file — a proposed change to the config goes through
+# it (`/config/proposals`) — and the patterns this replaced took time quadratic
+# in a run of blanks after `secret:`, which a caller could choose.
+
+
+def _after_secret_key(bare: str) -> int:
+    """Where the `secret:` key of this line ends, or -1 when it has none.
+
+    The key sits after the indentation and, in a list, after the dash and the
+    blanks that follow it. `-secret:` is not a key: a dash with nothing after
+    it is part of a scalar.
+    """
+    rest = bare.lstrip(" \t")
+    if rest.startswith("-"):
+        item = rest[1:].lstrip(" \t")
+        if len(item) == len(rest) - 1:
+            return -1
+        rest = item
+    return len(bare) - len(rest) + len("secret:") if rest.startswith("secret:") else -1
+
+
+def _opens_block_scalar(value: str) -> bool:
+    """`|` or `>`, a chomping sign and indent digits in either order, then nothing or a comment.
+
+    Either order, because YAML takes both: `|2-` is the same header as `|-2`,
+    and read as an ordinary value its body would follow the masked line in
+    plain sight.
+    """
+    if value[:1] not in ("|", ">"):
+        return False
+    at = 1
+    while at < len(value) and (value[at] in "+-" or value[at].isdecimal()):
+        at += 1
+    tail = value[at:].lstrip(" \t")
+    return not tail or tail.startswith("#")
 
 
 def _redact_secrets(text: str) -> str:
     """Mask `secret:` values, inline and block, leaving the rest byte-identical.
 
-    A regex over the raw text rather than a YAML round-trip on purpose: the
-    configs in this family carry their reasoning in comments, and a re-emit
+    Read from the raw text rather than through a YAML round-trip on purpose:
+    the configs in this family carry their reasoning in comments, and a re-emit
     would drop every one of them to redact a line that is usually `${NAME}`
     anyway.
 
-    Block scalars are handled line by line because the inline pattern only sees
-    the `|` and would hand the indented body back verbatim — a credential in
-    plain sight on an endpoint whose docstring promises redaction.
+    Block scalars are handled as blocks because the key's own line holds only
+    the `|`: masking that line alone would hand the indented body back verbatim
+    — a credential in plain sight on an endpoint whose docstring promises
+    redaction.
     """
     lines = text.splitlines(keepends=True)
     out: list[str] = []
@@ -86,11 +112,17 @@ def _redact_secrets(text: str) -> str:
     while index < len(lines):
         line = lines[index]
         bare = line.rstrip("\r\n")
-        match = _SECRET_LINE.match(bare)
-        if match and _BLOCK_SCALAR.match(match.group(2).strip()):
-            out.append(f"{match.group(1)}<redacted>\n")
+        end = _after_secret_key(bare)
+        index += 1
+        if end < 0:
+            out.append(line)
+            continue
+        rest = bare[end:]
+        value = rest.strip(" \t")
+        shown = bare[: len(bare) - len(rest.lstrip(" \t"))]  # the key and the blanks after it
+        if _opens_block_scalar(rest.strip()):
+            out.append(f"{shown}<redacted>\n")
             key_indent = len(bare) - len(bare.lstrip(" \t"))
-            index += 1
             # The body is indented deeper than the key. A blank line belongs to
             # the block; the next key at the same indent does not.
             while index < len(lines):
@@ -98,9 +130,10 @@ def _redact_secrets(text: str) -> str:
                 if body.strip() and len(body) - len(body.lstrip(" \t")) <= key_indent:
                     break
                 index += 1
-            continue
-        out.append(_INLINE_SECRET.sub(lambda m: f"{m.group(1)}<redacted>", line))
-        index += 1
+        elif value and not value.startswith("${") and value not in ('""', "''"):
+            out.append(f"{shown}<redacted>{line[len(bare) :]}")
+        else:
+            out.append(line)
     return "".join(out)
 
 
@@ -114,6 +147,20 @@ logger = logging.getLogger("hookrelay.app")
 # What `POST /actions` will read: a press is a few handles and a sentence, and a
 # body larger than this is not a press.
 _PRESS_MAX_BYTES = 64 * 1024
+
+# Why a config file could not be replaced, in this pipe's own words.
+_UNWRITABLE = {
+    errno.EROFS: "Read-only file system",
+    errno.EACCES: "Permission denied",
+    errno.EPERM: "Operation not permitted",
+    errno.EBUSY: "Device or resource busy",
+    errno.ENOSPC: "No space left on device",
+}
+
+# How large a proposed change to the config may be: what a person can read on
+# a card, whole. A change that needs more than this needs a person at the file.
+_PROPOSAL_MAX_LINES = 30
+_PROPOSAL_MAX_CHARS = 2400
 
 # The door an absence arrives at. Named rather than borrowed from the silent
 # source, because routing an absence the way that source routes would send it to
@@ -279,7 +326,9 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
                     purged = await store.purge_older_than(now - app_settings.retention_days * 86400, now)
                     if any(purged.values()):
                         logger.info(
-                            "retention: purged %(events)d events, %(silences)d silences, %(presses)d presses", purged
+                            "retention: purged %(events)d events, %(silences)d silences, %(presses)d presses, "
+                            "%(proposals)d config proposals",
+                            purged,
                         )
             except Exception:  # noqa: BLE001 — the loop must survive anything
                 logger.exception("worker error")
@@ -584,19 +633,22 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
             payload = json.loads(await request.body() or b"{}")
         except ValueError:
             raise HTTPException(status_code=400, detail="body is not JSON") from None
-        adapter = registry.SOURCE_ADAPTERS[source.adapter]
-        result = await handle_hook(
+        extracted = registry.SOURCE_ADAPTERS[source.adapter].parse(source, payload)
+        return JSONResponse(await _dry_run(app.state.config, source, payload, extracted))
+
+    async def _dry_run(cfg: Config, source: Any, payload: Any, extracted: Any) -> dict[str, Any]:
+        """One payload through one door of `cfg`: nothing recorded, enqueued or called."""
+        return await handle_hook(
             app.state.store,
-            app.state.config,
+            cfg,
             source,
             payload,
             now_ts(),
             settings=app_settings,
             client=app.state.http_client,
-            extracted=adapter.parse(source, payload),
+            extracted=extracted,
             dry_run=True,
         )
-        return JSONResponse(result)
 
     @app.get("/topology")
     async def topology(x_admin_token: str | None = Header(default=None)) -> JSONResponse:
@@ -717,9 +769,16 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
         # card whose door has no channel any more is refused, not swallowed.
         source = await app.state.store.event_source(event_id) if event_id and configured.forward_by_source else ""
         target = configured.channel_for(source)
-        if kind != "silence" and not target:
+        if kind not in actions.OWN_KINDS and not target:
             raise HTTPException(status_code=409, detail=f"action {kind!r} is not offered for this card")
         actor = str(payload.get("actor") or _im_actor(payload))
+        if kind == "config":
+            # A press that cannot act spends nothing and says why: "Put it back"
+            # pressed before "Apply" has to still be a button after it.
+            raw = claims.get("p")
+            unable = await _apply_proposal(raw if isinstance(raw, dict) else {}, actor, now, act=False)
+            if unable:
+                return JSONResponse({"outcome": unable, "kind": kind, "correlation_id": correlation_id})
         if not await app.state.store.spend_action(
             str(claims["j"]),
             kind=kind,
@@ -744,9 +803,11 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
         actor: str,
         now: float,
     ) -> str:
-        """Silence is ours; everything else rides the outbox to whoever owns it."""
+        """Silence and the config are ours; everything else rides the outbox to whoever owns it."""
         raw_params = claims.get("p")
         params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
+        if kind == "config":
+            return await _apply_proposal(params, actor, now)
         if kind == "silence":
             minutes = int(params.get("minutes") or 60)
             minutes = max(1, min(minutes, 7 * 24 * 60))
@@ -1241,17 +1302,16 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
             raise HTTPException(status_code=404, detail=f"no config file at {path}")
         return JSONResponse({"path": str(path), "yaml": _redact_secrets(path.read_text(encoding="utf-8"))})
 
-    @app.put("/config")
-    async def put_config(request: Request, x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
-        """Admin: replace the config after a dry parse — a config that cannot load never becomes the config."""
-        _admin_guard(x_admin_token)
-        text = (await request.body()).decode("utf-8")
+    def _parse_config(text: str) -> Config:
+        """The config this text would be, or a 400 in the parser's own words."""
         try:
-            import yaml as _yaml
-
-            candidate = Config.from_dict(_yaml.safe_load(text) or {})
+            return Config.from_dict(yaml.safe_load(text) or {})
         except (ConfigError, Exception) as error:  # noqa: BLE001 — every parse error is a 400
             raise HTTPException(status_code=400, detail=f"{error.__class__.__name__}: {error}") from None
+
+    def _write_config(text: str, candidate: Config) -> str:
+        """Put `text` in the config file and serve `candidate`. Empty when done;
+        otherwise why not, with the file and the running config as they were."""
         path = Path(app.state.settings.config_path)
         # Atomic replace: never leave a half-written config on disk.
         tmp_name = ""
@@ -1267,13 +1327,230 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
             if tmp_name:
                 with contextlib.suppress(OSError):
                     os.unlink(tmp_name)
-            raise HTTPException(
-                status_code=409,
-                detail=f"the config file cannot be written here ({error.strerror or error}) — "
-                "edit it where it is mounted from, then POST /config/reload",
-            ) from None
+            # The reason is chosen from this table by the error's NUMBER, and the
+            # error's own text goes to the log: this sentence is read on a card
+            # and in an API answer, and an exception's text is not ours to send.
+            logger.warning("the config file could not be written: %s", error)
+            why = _UNWRITABLE.get(error.errno or 0, "the write failed")
+            return (
+                f"the config file cannot be written here ({why}) — "
+                "edit it where it is mounted from, then POST /config/reload"
+            )
         app.state.config = candidate
+        return ""
+
+    @app.put("/config")
+    async def put_config(request: Request, x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        """Admin: replace the config after a dry parse — a config that cannot load never becomes the config."""
+        _admin_guard(x_admin_token)
+        text = (await request.body()).decode("utf-8")
+        candidate = _parse_config(text)
+        problem = _write_config(text, candidate)
+        if problem:
+            raise HTTPException(status_code=409, detail=problem)
         return {"applied": True, **_config_summary(candidate)}
+
+    # ── admin: one change to the config, proposed ─────────────────────────
+    # `PUT /config` above takes the whole file from whoever holds the admin
+    # key. This takes ONE replacement, validates it exactly as that does, and
+    # applies nothing: the change waits for a person's press on a card that
+    # showed it (`config` in card_actions, `_apply_proposal` below). It exists
+    # for the operator's door (docs/agents.md) — an agent that finds a routing
+    # fault can say precisely what would fix it, and still cannot rewrite where
+    # every alert goes.
+
+    def _sha(text: str) -> str:
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    async def _would(cfg: Config, name: str, payload: Any) -> dict[str, Any]:
+        """What one payload would do through one door of `cfg`. A dry run: see `explain`."""
+        source = cfg.sources.get(name)
+        if source is None:
+            return {"outcome": "no such door"}
+        try:
+            extracted = registry.SOURCE_ADAPTERS[source.adapter].parse(source, payload)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return {"outcome": "not a payload this door can read"}
+        result = await _dry_run(cfg, source, payload, extracted)
+        return {key: result[key] for key in ("outcome", "skip_code", "channels") if key in result}
+
+    @app.post("/config/proposals")
+    async def propose_config(request: Request, x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        """Admin: propose ONE replacement in the config file. Nothing is applied.
+
+        `find` must name exactly one place in the file as it is on disk, and
+        `replace` is what goes there. The answer is the diff a person will read,
+        the file's digest before and after, and — given a `sample` (a source and
+        a payload) — what that payload does through the config as it runs and
+        what it would do through the proposed one. `dry_run` answers the same
+        and keeps nothing.
+
+        What is refused, and each for the reader of the card: a change that
+        does not load (the parser's own sentence); one too large to read on a
+        card; one that writes a secret out, or reaches into one — `GET /config`
+        masks those, so the diff could not show what the press would apply; and
+        the exact change a person has already put back.
+        """
+        _admin_guard(x_admin_token)
+        try:
+            data = json.loads(await _capped_body(request, _PRESS_MAX_BYTES) or b"{}")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="body is not JSON") from None
+        if not isinstance(data, dict):
+            raise HTTPException(status_code=400, detail="body is not an object")
+        find, put, by = str(data.get("find") or ""), str(data.get("replace") or ""), str(data.get("by") or "").strip()
+        if not by:
+            raise HTTPException(status_code=400, detail="by is required: who proposes, as the record should name them")
+        path = Path(app.state.settings.config_path)
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail=f"no config file at {path}")
+        text = path.read_text(encoding="utf-8")
+        places = text.count(find) if find else 0
+        if places != 1:
+            raise HTTPException(
+                status_code=400, detail=f"`find` must name exactly one place in the config; it matches {places}"
+            )
+        at = text.index(find)
+        proposed = text[:at] + put + text[at + len(find) :]
+        if proposed == text:
+            raise HTTPException(status_code=400, detail="this changes nothing: `replace` is what is there already")
+        diff = list(
+            difflib.unified_diff(
+                _redact_secrets(text).splitlines(),
+                _redact_secrets(proposed).splitlines(),
+                "the config",
+                "proposed",
+                n=2,
+                lineterm="",
+            )
+        )
+        changed = [line for line in diff if line[:1] in "+-" and line[:3] not in ("+++", "---")]
+        if _redact_secrets(put) != put or _redact_secrets(find) != find or not changed:
+            raise HTTPException(
+                status_code=400,
+                detail="a proposal may not write a secret out, or change one that is: this door masks those, so "
+                "a card could not show what a press would apply. Reference it as ${NAME}, or edit the file",
+            )
+        if len(changed) > _PROPOSAL_MAX_LINES or sum(len(line) for line in diff) > _PROPOSAL_MAX_CHARS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"too large to read on a card: {len(changed)} changed lines, and {_PROPOSAL_MAX_LINES} is "
+                "the most. A change this size needs a person at the file",
+            )
+        candidate = _parse_config(proposed)
+        base, digest = _sha(text), _sha(proposed)
+        same = [row for row in await app.state.store.config_proposals(limit=200) if row["digest"] == digest]
+        for row in same:
+            if row["status"] == "put_back" and row["base"] == base:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"proposal #{row['id']}, this exact change, was applied and put back by "
+                    f"{row['decided_by'] or 'a person'}: their word on it stands",
+                )
+        answer: dict[str, Any] = {
+            "diff": "\n".join(diff),
+            "changes": len(changed),
+            "base": base,
+            "digest": digest,
+            # Whether a press could apply it HERE: the kind is offered, there is
+            # a key to sign its button with, and the file can be REPLACED — not
+            # mounted read-only, and not itself a mount (one file bound into the
+            # container opens for writing and still cannot be renamed over).
+            "appliable": bool(
+                "config" in app.state.config.card_actions
+                and app_settings.action_secret
+                and os.access(path, os.W_OK)
+                and os.access(path.parent, os.W_OK)
+                and not os.path.ismount(path)
+            ),
+            "summary": _config_summary(candidate),
+        }
+        sample = data.get("sample")
+        if isinstance(sample, dict) and sample.get("source"):
+            name = str(sample["source"])
+            answer["sample"] = {
+                "source": name,
+                "before": await _would(app.state.config, name, sample.get("payload")),
+                "after": await _would(candidate, name, sample.get("payload")),
+            }
+        if data.get("dry_run"):
+            return {"dry_run": True, **answer}
+        waiting = next((row for row in same if row["status"] == "proposed" and row["base"] == base), None)
+        ident = (
+            int(waiting["id"])
+            if waiting
+            else await app.state.store.add_config_proposal(
+                by=by,
+                reason=str(data.get("reason") or ""),
+                at=at,
+                find=find,
+                put=put,
+                base=base,
+                digest=digest,
+                now=now_ts(),
+            )
+        )
+        logger.info("config proposal #%s by %s: %d changed line(s)", ident, by, len(changed))
+        return {"id": ident, "already": waiting is not None, **answer}
+
+    @app.get("/config/proposals")
+    async def config_proposals(x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        """Admin: the changes proposed to this config, newest first, and where each stands."""
+        _admin_guard(x_admin_token)
+        return {"proposals": await app.state.store.config_proposals()}
+
+    async def _apply_proposal(params: dict[str, Any], actor: str, now: float, *, act: bool = True) -> str:
+        """A person pressed Apply, or Put it back, on a card that showed a proposed change.
+
+        The button's token names the proposal AND the digest of the file with
+        the change in it, so the press applies what its card showed or nothing:
+        the config as it stood when the change was proposed, with exactly that
+        change. A file edited since — by hand, by `PUT /config`, by another
+        proposal — is left as that edit made it, and the answer says so.
+        Putting back is the same press in the other direction, and only onto
+        the file exactly as the proposal left it.
+
+        Answers in a sentence and never with an error. With `act` off it only
+        looks: the sentence a press would get that cannot act now, or nothing —
+        which is how the card's door asks before it spends a button.
+        """
+        rows = await app.state.store.config_proposals(ident=int(params.get("proposal") or 0))
+        if not rows or str(params.get("digest") or "") != rows[0]["digest"]:
+            return "not done: this card is about no proposal this pipe holds"
+        row = rows[0]
+        back = str(params.get("move") or "apply") == "revert"
+        was, now_is = ("applied", "put_back") if back else ("proposed", "applied")
+        old, new = (row["put"], row["find"]) if back else (row["find"], row["put"])
+        have, want = (row["digest"], row["base"]) if back else (row["base"], row["digest"])
+        if row["status"] != was:
+            return f"not done: proposal #{row['id']} is {str(row['status']).replace('_', ' ')}"
+        try:
+            text = Path(app.state.settings.config_path).read_text(encoding="utf-8")
+        except OSError:
+            return "not done: the config file cannot be read here"
+        at = int(row["at"])
+        changed = text[:at] + new + text[at + len(old) :]
+        if _sha(text) != have or text[at : at + len(old)] != old or _sha(changed) != want:
+            return (
+                f"not done: the config was edited after proposal #{row['id']} was "
+                f"{'applied' if back else 'made'}, and is left as that edit made it"
+            )
+        try:
+            candidate = Config.from_dict(yaml.safe_load(changed) or {})
+        except Exception:  # noqa: BLE001 — it loaded when it was proposed; a plugin or a variable has moved since
+            return f"not done: proposal #{row['id']} no longer loads as a config here"
+        if not act:
+            return ""
+        if not await app.state.store.settle_config_proposal(row["id"], was=was, now_is=now_is, by=actor, now=now):
+            return f"not done: proposal #{row['id']} was decided a moment ago"
+        problem = _write_config(changed, candidate)
+        if problem:
+            await app.state.store.settle_config_proposal(row["id"], was=now_is, now_is=was, by="", now=now)
+            return f"not done: {problem}"
+        logger.info("config proposal #%s %s by %s", row["id"], now_is, actor or "an operator")
+        if back:
+            return f"put back: the config is as it was before proposal #{row['id']}"
+        return f"applied proposal #{row['id']}: the pipe is serving it now"
 
     @app.post("/config/reload")
     async def reload_config(x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:

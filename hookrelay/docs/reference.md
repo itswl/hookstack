@@ -34,7 +34,7 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | `HOOKRELAY_HOST` | `127.0.0.1` | Address the server binds to |
 | `HOOKRELAY_PORT` | `8100` | Port the server listens on |
 
-## Routes (23)
+## Routes (25)
 
 | method | path | what it does |
 | --- | --- | --- |
@@ -46,6 +46,8 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | POST | `/card-action` | A human pressed a button on a notification card |
 | GET | `/config` | Admin: the running config file, with inline secret: values redacted |
 | PUT | `/config` | Admin: replace the config after a dry parse — a config that cannot load never becomes the config |
+| GET | `/config/proposals` | Admin: the changes proposed to this config, newest first, and where each stands |
+| POST | `/config/proposals` | Admin: propose ONE replacement in the config file |
 | POST | `/config/reload` | Admin: re-read the config file from disk, same dry-parse rule as PUT |
 | POST | `/deliveries/{delivery_id}/retry` | Admin: put one dead delivery back in the queue with a fresh attempt budget |
 | POST | `/explain/{source_name}` | Dry run: what WOULD this payload do? Admin-gated because it reveals routing, and because the config page is its consumer |

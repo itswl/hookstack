@@ -115,10 +115,13 @@ def test_every_operation_has_its_handler_and_nothing_else_has_a_name() -> None:
     assert BY_NAME.keys() == set(names)
 
 
-def test_a_read_needs_no_grant_and_a_write_always_has_somewhere_to_say_why() -> None:
+def test_a_read_needs_no_grant_but_the_one_that_says_so_and_a_write_always_has_somewhere_to_say_why() -> None:
+    # Looking is free — except at where every alert goes, which the pipe itself
+    # opens to its admin key only. One read, named here: a second one behind a
+    # grant is a decision, and this is where it is made.
+    assert {op.name: op.grant for op in OPS if op.kind == READ and op.grant} == {"get_routing": "route"}
     for op in OPS:
         if op.kind == READ:
-            assert op.grant == ""
             continue
         if op.kind == WRITE:
             assert op.grant in GRANTS

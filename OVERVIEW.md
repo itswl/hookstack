@@ -187,7 +187,7 @@ the chat. An agent can now hold the controls too, and it changes who can knock
 — nothing else ([docs/agents.md](docs/agents.md)).
 
 An agent holds one token, for this door, and never a service's. What it may do
-is eight grants, each standing at `off`, `shadow` or `enforce`, and the rung
+is a set of grants, each standing at `off`, `shadow` or `enforce`, and the rung
 comes from the bearer: no argument carries one, so no request can raise it.
 The page below is where a person holds that leash. It was opened in an ordinary
 browser, which was asked for the admin key by its own prompt; nothing on the
@@ -213,12 +213,11 @@ record as `agent:night-shift`, the silence on the pipe's — and a press a card
 could also have made is written down at the pipe, so the board's timeline says
 who answered.
 
-The door adds no ability of its own. Its thirty operations are thirty calls to
-doors the pipe, the judge and the investigator already had, each still behind
-that service's own gates: an approval through the door meets the investigator's
-allowlist, risk window and cooldown exactly as a press on a card does. The
-same thirty names answer over HTTP, over MCP and from a command line that
-needs nothing but Python.
+The door adds no ability of its own. Each operation is a call to a door of the
+pipe, the judge or the investigator, each still behind that service's own
+gates: an approval through the door meets the investigator's allowlist, risk
+window and cooldown exactly as a press on a card does. The same names answer
+over HTTP, over MCP and from a command line that needs nothing but Python.
 
 ## The loop: escalation in, report out
 
