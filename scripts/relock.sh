@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for service in hookrelay hookjudge hookprobe; do
+for service in hookrelay hookjudge hookprobe hookstack; do
   py="$service/.venv/bin/python"
   if [ ! -x "$py" ]; then
     echo "skip $service: no venv (create it and run its gate first)" >&2

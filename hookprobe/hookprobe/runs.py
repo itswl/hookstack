@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from hookprobe.actors import is_agent
 from hookprobe.files import atomic_write
 
 # A ruled_by that starts with this marks a verdict a PATROL inferred from a run's
@@ -246,17 +247,24 @@ class RunStore:
                     count += 1
         return count
 
-    def rulings_since(self, cutoff: float) -> tuple[int, int, int, int]:
-        """(investigations, ruled useful, ruled useless, of those inferred).
+    def rulings_since(self, cutoff: float) -> tuple[int, int, int, int, int]:
+        """(investigations, ruled useful, ruled useless, of those inferred, of those an agent ruled).
 
         Counted off the same turn timestamps spend_since reads, so "N
         investigations, $X, M found the cause" is one sentence about one set of
         runs rather than three numbers from three different periods. A ruling
         arriving late still lands on its own run's window: the ruling is not what
         puts a run in the count, the turn it billed for is.
+
+        The fourth and fifth numbers are the same argument twice: a worth figure
+        quoted at somebody deciding whether to pay must not be a model's opinion
+        of itself presented as a person's. The fourth is a patrol's inference; the
+        fifth, since 2026-11-30, is an operator AGENT's ruling (docs/agents.md) —
+        an operator's answer, by a non-person, and so apart from the rest.
+        Subtract both from the ruled total to read how many PEOPLE answered.
         """
         self._scan_disk_once()
-        investigations = useful = useless = inferred = 0
+        investigations = useful = useless = inferred = by_agents = 0
         for run in self._runs.values():
             if not any((turn.get("finished_at") or 0) >= cutoff for turn in run.turns):
                 continue
@@ -269,7 +277,9 @@ class RunStore:
                 continue
             if run.ruled_by.startswith(INFERRED_BY_PREFIX):
                 inferred += 1
-        return investigations, useful, useless, inferred
+            elif is_agent(run.ruled_by):
+                by_agents += 1
+        return investigations, useful, useless, inferred, by_agents
 
     def cache_since(self, cutoff: float) -> tuple[int, int, int]:
         """(fresh_input_tokens, cache_read_tokens, cache_written_tokens) across

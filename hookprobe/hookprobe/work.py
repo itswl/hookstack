@@ -36,6 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from hookprobe.actors import is_agent
 from hookprobe.remediation import EXECUTED as PROCEDURE_EXECUTED
 from hookprobe.remediation import HELD as PROCEDURE_HELD
 from hookprobe.remediation import VERIFYING as PROCEDURE_VERIFYING
@@ -299,8 +300,10 @@ def resolve(
         item.cost_usd += sum(costs) if costs else (run.cost_usd or 0.0)
         item.artifacts.extend(_artifacts(run))
 
-        # A PERSON's ruling verifies the work; a patrol's does not, and telling
-        # them apart is the whole reason `ruled_by` carries a prefix. Read back
+        # A PERSON's ruling verifies the work; a patrol's does not, nor does an
+        # operator agent's (docs/agents.md, since 2026-11-30) — both are a model's
+        # word about a model's report — and telling them apart is the whole reason
+        # `ruled_by` carries a prefix. Read back
         # from the production archive on 2026-09-28: every one of the 98 rulings
         # ever filed on a run there was the run-rulings patrol's — the "Found the
         # cause" button was on 86 delivered cards and pressed on none — and this
@@ -311,7 +314,7 @@ def resolve(
         # inferred ruling still settles the debt below (the patrol answered, and
         # asking a person who never answers is noise); it just says nothing
         # about whether the work was any good.
-        if run.ruling == "useful" and not run.ruled_by.startswith(INFERRED_BY_PREFIX):
+        if run.ruling == "useful" and not run.ruled_by.startswith(INFERRED_BY_PREFIX) and not is_agent(run.ruled_by):
             item.verified, item.verified_by = True, "ruling"
         if not run.ruling and run.finished:
             item.open.append(

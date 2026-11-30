@@ -223,7 +223,7 @@ def load(workdir: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def resolve(workdir: Path, suggestion_id: str, *, accept: bool) -> dict[str, Any] | None:
+def resolve(workdir: Path, suggestion_id: str, *, accept: bool, actor: str = "") -> dict[str, Any] | None:
     """Close one suggestion; on accept, the fact lands in CLAUDE.md.
 
     Appended under one heading so accepted facts stay recognisable as
@@ -242,10 +242,17 @@ def resolve(workdir: Path, suggestion_id: str, *, accept: bool) -> dict[str, Any
             return None
         target["status"] = "accepted" if accept else "dismissed"
         target["resolved_at"] = round(time.time(), 3)
+        # Who decided: a person's word for themselves, or `agent:<name>` for an
+        # operator agent (docs/agents.md). The line reaches CLAUDE.md either way —
+        # the grant to do this is a person's to give — and the record says which.
+        if actor:
+            target["resolved_by"] = actor[:120]
         atomic_write(path, "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows).encode("utf-8"))
     # The label this whole record is built from: a human pressed a button. Keyed
-    # by the suggestion's id so it lands against the proposal in the ledger.
-    automation.record(workdir, "memory", suggestion_id, "approved" if accept else "dismissed")
+    # by the suggestion's id so it lands against the proposal in the ledger; the
+    # actor rides along so `stats` can tell an agent's decision from that button.
+    decision = "approved" if accept else "dismissed"
+    automation.record(workdir, "memory", suggestion_id, decision, **({"actor": actor[:120]} if actor else {}))
     if accept:
         memory = workdir / "CLAUDE.md"
         # A second lock, on the memory file: this is another read-append-write,

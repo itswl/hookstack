@@ -692,7 +692,7 @@ def _remember(service: RunService, params: dict[str, Any], *, actor: str) -> dic
     ref = str(params.get("ref") or "").strip()[:_REF_MAX]
     if not ref:
         raise HTTPException(status_code=400, detail="remember needs params.ref naming the suggestion")
-    row = service.accept_suggestion(ref)
+    row = service.accept_suggestion(ref, actor=actor)
     if row is None:
         return {"status": "already_resolved_or_gone", "kind": "remember", "ref": ref}
     logger.info("memory accepted from a card id=%s actor=%s", ref, actor or "-")

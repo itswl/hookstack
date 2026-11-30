@@ -153,12 +153,25 @@ MUTATIONS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
         '            request.method in ("GET", "PUT", "POST")',
         ("tests/test_runtime_contract.py",),
     ),
+    # The gate asks `step_deny_reason` in two places: in `approve`, where it
+    # raises, and in `refusal`, the read side an operator's door and the console
+    # ask what a press WOULD be told (2026-11-30). Each is its own boundary and
+    # gets its own mutation, anchored by what follows the question.
     (
         "approved commands run without the allowlist",
         "hookprobe/hookprobe/remediation.py",
-        "        reason = step_deny_reason(step, patterns, high_risk)",
-        "        reason = None",
+        "        reason = step_deny_reason(step, patterns, high_risk)\n"
+        "        if reason is not None:\n            raise PermissionError(",
+        "        reason = None\n        if reason is not None:\n            raise PermissionError(",
         ("tests/test_remediation.py",),
+    ),
+    (
+        "the gate's read side says a refused press would run",
+        "hookprobe/hookprobe/remediation.py",
+        "        reason = step_deny_reason(step, patterns, high_risk)\n"
+        "        if reason is not None:\n            return f",
+        "        reason = None\n        if reason is not None:\n            return f",
+        ("tests/test_agent_actors.py",),
     ),
     (
         "a high-risk step runs on the ordinary allowlist alone",

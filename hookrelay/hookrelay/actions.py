@@ -51,6 +51,13 @@ DEFAULT_TTL_SECONDS = 24 * 3600
 # deployment's config decides which are actually enabled.
 KINDS = ("silence", "followup", "approve", "useful", "useless", "remember", "handoff")
 
+# What may be written down as a press without a card (`POST /actions`): the card
+# kinds, and the acts an operator's door performs at a node which no card ever
+# carried. A closed set for the same reason `KINDS` is one — a press kind is a
+# vocabulary every reader of the press ledger shares, and the fourth name in it
+# is the one a reader would have drawn as "Pressed".
+OPERATOR_KINDS = KINDS + ("reject", "retry", "rule_condition", "label")
+
 
 class ActionError(ValueError):
     """A token that cannot be trusted. The reason is for the log, not the caller."""

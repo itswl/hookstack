@@ -8,7 +8,7 @@ Docker before this page was last rewritten.
 
 ```bash
 docker compose down -v --remove-orphans   # start from nothing (deletes ledgers)
-docker compose up -d --build              # relay :8100 · judge :8200 · probe :8088 · sink · stub
+docker compose up -d --build              # relay :8100 · judge :8200 · probe :8088 · the door :8400 · sink · stub
 ```
 
 ```
@@ -23,6 +23,10 @@ you ──► hookrelay :8100 ──► hookjudge :8200 ──► hookrelay ─�
                     investigation played back through the real read-only gate
                     and audit, priced at nothing — so the report, the approve
                     press and the execution record are all visible with no key
+
+you ──the leash──► hookstack :8400 (the operator's door)
+an agent ──one token──► hookstack ──► the three services' own doors, a grant at a time
+                              └──► /hook/operator ──► sink   what an agent hands to people
 ```
 
 The investigator is up from the start, on the rehearsal. To make it real, hand
@@ -38,10 +42,12 @@ docker compose up -d --build
 | http://127.0.0.1:8100/ | the pipe's board (alerts · ledger · deliveries · silences · routing · help) |
 | http://127.0.0.1:8200/ | the brain's board (board · verdicts · review · help: what it judged, by which route, what it cost, what failed to come back) |
 | http://127.0.0.1:8088/ui | the investigator's console (work · sessions · approvals · knowledge · runtime · help) |
+| http://127.0.0.1:8400/ | the operator's door: who may act, on what, and what was done. A browser asks for the admin key itself — `demo-admin-secret` unless `.env` sets `HOOKSTACK_ADMIN_TOKEN` |
 | `docker compose logs -f sink` | what an operator would actually have received |
 
-All three read in Chinese or English and follow the system's light or dark; the gear
-top right switches either.
+The three boards read in Chinese or English and follow the system's light or
+dark; the gear top right switches either. The door's page is one list, in
+English, always light.
 
 The pipe's config is `hookrelay/examples/stack.yaml`, mounted read-only, so `up` needs no
 setup step. Point `HOOKRELAY_CONFIG_FILE` at your own file to replace it.
@@ -106,6 +112,30 @@ shipped DingTalk plugin. One judgement reaches every downstream
 in its own dialect without the pipe knowing either; the sink logs show the same
 verdict rendered both ways, and the investigator's reports beside them.
 
+## Hand an agent the controls
+
+The same `up` starts the operator's door with a demo admin key, so the short
+version is a few commands. [docs/agents.md](docs/agents.md) has the whole of it.
+
+```bash
+alias hs='python3 hookstack/hookstack/cli.py'    # the door's command line: standard library only
+export HOOKSTACK_ADMIN_TOKEN=demo-admin-secret   # the compose's demo leash key
+
+hs agent make night-shift --shadow   # an agent that may try everything and does nothing
+export HOOKSTACK_AGENT_TOKEN=hka_…   # its token, shown once
+hs work                               # what is waiting, across every service
+hs call rule_run node=probe session=probe:inbound:1 ruling=useful why="the report named the disk"
+#   → would_have: checked against the node, written to the record, not done
+hs actions                            # what it would have done, on what, and why
+
+unset HOOKSTACK_AGENT_TOKEN           # back to the leash key
+hs agent grant night-shift rule=enforce   # a person raises one grant
+```
+
+`bash scripts/demo.sh` does the same in its last step. The leash page at
+<http://127.0.0.1:8400/> asks a browser for the admin key itself, and holds the
+same two moves as the command line: one grant to one rung, and revoke.
+
 ## Checking it
 
 ```bash
@@ -142,6 +172,19 @@ has no reason to have.
 They exist at all because neither service's own gate can see the stack: each
 stays green while the pipe cannot reach the brain, a compose path points at a
 directory that moved, or a stand-in starts with nothing wired to it.
+
+Last, and after the counts above because it adds to the ledger it reads, the
+smoke works the queue through the operator's door
+([`scripts/smoke_operator_door.py`](scripts/smoke_operator_door.py)) — against
+what the loop above left waiting. A person makes an agent in shadow, and every
+write is checked, recorded and not done; a person's ruling on a second
+investigation is `moot` at the door and a 409 at the investigator's own door;
+one grant is raised and the ruling stands on the node, on the pipe's chain and
+in its agent count, apart from people's presses; a card nobody pressed is
+handed to people and reaches the sink as a card; the same door answers over
+MCP and from a bare interpreter's command line; and the three boards still
+answer, the leash refuses the agent, and revoking its token stops it at once.
+`STACK GREEN` at the end means all of that ran.
 
 ## The two stand-ins
 

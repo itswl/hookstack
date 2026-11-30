@@ -65,7 +65,7 @@ jobs:
           code=true
           if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BASE" 2>/dev/null; then
             files="$(git diff --name-only "$BASE" HEAD || echo UNKNOWN)"
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '^(\.agents/|docs/|[^/]+\.md$|(hookrelay|hookjudge|hookprobe)/docs/|.*\.(md|png)$)'; then
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '^(\.agents/|docs/|[^/]+\.md$|(hookrelay|hookjudge|hookprobe|hookstack)/docs/|.*\.(md|png)$)'; then
               code=false
             fi
             printf 'changed files:\n%s\n' "$files"
@@ -141,7 +141,7 @@ jobs:
       # runs them for real.
       - name: every headline number is reproduced here or named as reported
         run: python3 scripts/reproduce_claims.py
-      # Three services build one image tag, and the tag is whichever build ran
+      # Four services build one image tag, and the tag is whichever build ran
       # last: a build arg one of them does not pass is an image the others did
       # not mean. The work image shipped without kubectl this way (2026-09-29).
       - name: services sharing an image tag build it alike
@@ -183,7 +183,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      # The four images, built with a layer cache the smoke's own `compose up
+      # The five images, built with a layer cache the smoke's own `compose up
       # --build` cannot use, and loaded into the daemon under the names the
       # compose file gives them. Measured before this: about 110 of the job's
       # 140 seconds were spent rebuilding layers that had not changed — the
@@ -211,6 +211,8 @@ jobs:
             hookjudge.cache-to=type=gha,scope=stack-hookjudge,mode=max
             hookprobe.cache-from=type=gha,scope=stack-hookprobe
             hookprobe.cache-to=type=gha,scope=stack-hookprobe,mode=max
+            hookstack.cache-from=type=gha,scope=stack-hookstack
+            hookstack.cache-to=type=gha,scope=stack-hookstack,mode=max
             lark-bridge.cache-from=type=gha,scope=stack-lark-bridge
             lark-bridge.cache-to=type=gha,scope=stack-lark-bridge,mode=max
       # No "logs on failure" step. There was one, and it could never print

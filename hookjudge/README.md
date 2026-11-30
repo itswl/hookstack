@@ -21,7 +21,7 @@ hookjudge has exactly one outbound address: the pipe. Fan-out is not its
 business, so it cannot grow a second downstream by accident.
 
 It is the smallest service in the stack, and that is a **budget, not an
-observation**: 3,700 source lines is the ceiling, four runtime dependencies is
+observation**: 4,000 source lines is the ceiling, four runtime dependencies is
 the count, and `scripts/assert_weight.py` holds the first to what this file says.
 Raised from 2,900 on 2026-08-21, and the reason is the point of the budget rather
 than an exception to it: `importance` came back `high` for 210 of 216 alerts on
@@ -33,6 +33,9 @@ paid route it justifies both come out, and this number goes back down. The
 last fifty, on 2026-09-30, are three reads of the judge's own ledger that its
 rebuilt board needs: one verdict by id, the return filter inside the query,
 and the platform's level in the judge's words on each review row.
+The next three hundred, on 2026-11-30, are for an agent's rulings: a ruling
+given by an `agent:` actor lands on the agent's own column and never over a
+person's word, and the board says beside each row who answered.
 
 The same reasoning as the dependency comment at the top of `requirements.txt`
 ("chosen to stay four"): a brain that judges and does nothing else has a natural
@@ -239,6 +242,16 @@ and drop it out of the deploy gate without a word. A press is the cheapest label
 this service gets, and the cheapest to get wrong: the interesting one to read is
 a judge that answered `wake=no` on an alert a person then called useful.
 
+**Whose answer it is, is written down too.** A label carries `by`; a ruling lands
+in one of two columns — a person's in `mattered`, an agent's (`agent:<name>`,
+through the operator's door, [docs/agents.md](../docs/agents.md)) in
+`agent_mattered`. They are never merged: a person's label ships `reviewed: true`
+into the eval set, an agent's ships as unreviewed evidence, and `ruled` — the
+interruptions a person has called worth it — never counts an agent's. A person
+who answers afterwards is the last word, and an agent's never covers a person's:
+the door says `moot` first, and the label door itself answers **409** to a
+caller that reaches it without the door.
+
 ## Endpoints
 
 | method | path       | notes                                            |
@@ -252,6 +265,8 @@ a judge that answered `wake=no` on an alert a person then called useful.
 | GET    | `/disagreements` | the review queue: platform vs judge, unlabeled, each row with `platform_importance` (the platform's level in the judge's four words) |
 | POST   | `/rulings/ai` | a model's retrospective ruling on a CONDITION, from hookprobe. Its OWN secret (`HOOKJUDGE_RULING_SECRET`), because the ingest one also opens `/events` and anything able to sign for that can forge judgements. Fails **closed** when unset, unlike every other door here |
 | POST   | `/judgements/{id}/label` | the operator's ruling. **Disabled** without a read token |
+| POST   | `/judgements/{id}/ruling` | was this interruption worth it, `useful` or `useless`, by the verdict's id — the same ruling a card's button gives, for someone holding no card. `by` decides whose column it lands in. **Disabled** without a read token |
+| GET    | `/correlations/{correlation_id}/judgement` | the verdict behind an alert handle (`hr-<n>`), the newest when it was judged twice: the lookup an agent working the queue needs to rule on a card from the card's own handle |
 | GET    | `/labels/export` | every ruling as eval-harness JSONL — a queue label as `ledger-<id>` on `importance`, a card button as `interrupt-<id>` on `wake`, never merged. **Disabled** without a read token |
 | GET    | `/healthz` | liveness                                          |
 | GET    | `/`        | the operator board: board · verdicts · review · help |
@@ -275,7 +290,7 @@ verdict free, and a duplicate card is cheaper than a disappearance.
 Prometheus can scrape with either.
 
 **One token, two semantics.** With no token configured the reads stay open: that
-is deliberate dev mode across all three services, and `/status` on a laptop
+is deliberate dev mode across every service here, and `/status` on a laptop
 should not need a credential. The label write and the bulk export answer **403**
 instead — an unconfigured mutating endpoint disables itself rather than opening,
 because otherwise the most locked-down deployment (no token set, nothing meant

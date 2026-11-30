@@ -411,11 +411,41 @@ Its larger cap is not generosity. Truncating an alert loses detail about one
 incident; truncating a procedure deletes STEPS, and the run then does most of a
 job and reports success.
 
+## The operator's door, in any shape
+
+The door (`hookstack/`, [docs/agents.md](agents.md)) is not a third shape: it
+is a fourth service beside whichever graph a deployment runs, and it changes no
+edge of that graph except one. What it needs, in order:
+
+- **The pipe's `operator` source** — a signed door what an agent hands to people
+  enters by — and a route from it to the channels people read, with a higher
+  `priority` and `stop: true`, as any source that has already judged its own
+  signal takes (see above). `hookrelay/examples/stack.yaml` has the pair; the
+  door's `HOOKSTACK_SIGNAL_SECRET` must equal that source's secret.
+- **The pairs.** The door holds a copy of each service's token, and the two must
+  agree: `HOOKSTACK_RELAY_ADMIN_TOKEN` with the pipe's `HOOKRELAY_ADMIN_TOKEN`,
+  `HOOKSTACK_JUDGE_READ_TOKEN` with the judge's, and
+  `HOOKSTACK_NODE_TOKEN_<NAME>` with each investigator's `HOOKPROBE_TOKEN`.
+  A pair that does not agree is refused by name — the door says which write is
+  switched off and which knob opens it, rather than promising a silence it
+  cannot keep. [`hookstack/README.md`](../hookstack/README.md#configuration)
+  has the table.
+- **The leash key.** `HOOKSTACK_ADMIN_TOKEN`, on the door alone: whoever holds
+  it makes agents and sets their grants. It is never handed to an agent, and
+  an agent holds one token, for the door, and never a service's.
+
+`deploy/docker-compose.yml` carries all of it with real credentials (the file's
+own comment lists what `.env` must hold), and `docker-compose.yml` at the root
+carries it with demo values. Neither deployment shape ran it: both ran as
+recorded above, and were retired or left as they were before 2026-11-30.
+
 ## What to read next
 
 - [`docs/containment.md`](containment.md) — every boundary an agent runs behind,
   and in its own column, what each one does NOT stop.
 - [`STACK.md`](../STACK.md) — the local demo stack, and the two assertion sets:
   what the DIALECT requires versus what one implementation happens to do.
+- [`docs/agents.md`](agents.md) — the operator's door: an agent on the controls
+  on a leash a person holds.
 - `deploy/shadow.yaml` and `deploy/work.yaml` — both carry their reasoning in
   comments, and where a comment and this page disagree, the config is right.

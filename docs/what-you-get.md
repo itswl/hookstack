@@ -9,6 +9,11 @@ thing it is, and the page that shows it working.
   ([the measurement](../hookjudge/eval/README.md), [the judge](../hookjudge/README.md)).
 - **A card a person can rule on.** Every button is signed before the card leaves,
   and every press is recorded ([the token](../hookrelay/hookrelay/actions.py)).
+- **An agent on the controls, on a leash.** One token and one door for an agent
+  that quiets, retries, rules, approves and hands over — each act under its own
+  name, at a rung a person set, checked and recorded before it is ever done. A
+  person keeps every path they had, holds the leash from a command line or one
+  page, and has the last word ([agents and people](agents.md)).
 - **Remediation with a person in the loop.** An approved procedure runs step by
   step against an allowlist, as argv, never through a shell. A press approves the
   version that was read: the card and the console both name the procedure's

@@ -58,7 +58,9 @@ def _spend_visibility(spend: float, unpriced: int) -> str:
     return "blind" if spend <= 0 else "floor"
 
 
-def _worth_line(investigations: int, spent: float, useful: int, useless: int, inferred: int = 0) -> str:
+def _worth_line(
+    investigations: int, spent: float, useful: int, useless: int, inferred: int = 0, by_agents: int = 0
+) -> str:
     """The one sentence the adoption question actually asks for.
 
     Assembled here rather than on the board, which prints the string as it
@@ -89,8 +91,18 @@ def _worth_line(investigations: int, spent: float, useful: int, useless: int, in
     # the sentence read as somebody's judgement while meaning the model's, which
     # is worse than reading as an absence, because it looks like an answer.
     tail = f", {useful} of {ruled} ruled found the cause"
+    # Each kind of non-person ruling is said apart, because each is a different
+    # thing: an inference is a patrol reading the run's own evidence, an agent's
+    # is an operator answering (docs/agents.md). Neither is a person's word.
+    notes = []
     if inferred:
-        tail += f" ({inferred} inferred, not a person's)" if inferred < ruled else " (all inferred, not a person's)"
+        notes.append(f"{inferred} inferred, not a person's")
+    if by_agents:
+        notes.append(f"{by_agents} by an agent, not a person's")
+    if inferred + by_agents >= ruled and notes:
+        notes = [f"all {notes[0].split(' ', 1)[1]}"] if len(notes) == 1 else [f"none a person's: {'; '.join(notes)}"]
+    if notes:
+        tail += f" ({'; '.join(notes)})"
     return head + tail
 
 
@@ -232,7 +244,7 @@ def register(
         # worth answering even for an operator who declined to set a ceiling.
         fresh, cached, written = service.window_cache()
         spend = service.window_spend()
-        investigations, useful, useless, inferred = service.window_rulings()
+        investigations, useful, useless, inferred, by_agents = service.window_rulings()
         window = {
             "window_hours": settings.budget_window_hours,
             "spent_usd": round(spend, 6),
@@ -281,7 +293,10 @@ def register(
             # filed. Separated because this figure is quoted at somebody deciding
             # whether to pay, and a model's opinion of itself is not an answer.
             "ruled_inferred": inferred,
-            "worth": _worth_line(investigations, spend, useful, useless, inferred),
+            # Of the ruled ones, how many an operator AGENT ruled rather than a
+            # person (docs/agents.md). The same argument as the line above it.
+            "ruled_by_agents": by_agents,
+            "worth": _worth_line(investigations, spend, useful, useless, inferred, by_agents),
             # And whether the cheap half of the loop can run at all. A library
             # of runbooks beside a path that has never fired reads as "the
             # feature works and nothing matched"; `blocked_by` says which of

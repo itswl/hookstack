@@ -93,10 +93,11 @@ def test_an_inferred_verdict_is_counted_apart_from_a_person_s(tmp_path) -> None:
     patrol.ruled_why = "named the failing broker"
     store.annotate(patrol)
 
-    investigations, useful, useless, inferred = store.rulings_since(now - 3600)
+    investigations, useful, useless, inferred, by_agents = store.rulings_since(now - 3600)
 
     assert (investigations, useful, useless) == (2, 2, 0)
     assert inferred == 1, "a patrol's verdict counts as ruled AND as inferred, never as a person's"
+    assert by_agents == 0, "and no operator agent ruled here (tests/test_agent_actors.py has one that did)"
 
 
 def test_the_reason_survives_a_restart(tmp_path) -> None:

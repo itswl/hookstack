@@ -122,6 +122,15 @@ def _skill_origin(entry: Path) -> dict[str, Any]:
 _WRITE_DOORS = re.compile(r"/v1/(memory|skills|agents|system-prompt)(/|$)")
 
 
+def _by(payload: dict[str, Any] | None) -> str:
+    """Who is writing, for the provenance record: `{by: ...}` from the body, else
+    "operator", as every write here has always read. An operator agent passes
+    `agent:<name>` (docs/agents.md), so the record of who edited a runbook can
+    say an agent did — which is what lets a person read the revisions of a
+    runbook and know which of them nobody wrote."""
+    return str((payload or {}).get("by") or "operator")[:120]
+
+
 def register(app: FastAPI, settings: Settings, service: RunService, guard: Callable[..., None]) -> None:
     """Mount the library's read and write doors, all behind the bearer token."""
 
@@ -149,17 +158,23 @@ def register(app: FastAPI, settings: Settings, service: RunService, guard: Calla
         return {"open": [row for row in rows if row.get("status") == "open"]}
 
     @app.post("/v1/memory/suggestions/{suggestion_id}/accept", dependencies=[Depends(guard)])
-    async def memory_suggestion_accept(suggestion_id: str) -> dict[str, Any]:
-        """Adopt one queued line into CLAUDE.md under its own heading."""
-        row = suggestions.resolve(settings.workdir, suggestion_id, accept=True)
+    async def memory_suggestion_accept(suggestion_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Adopt one queued line into CLAUDE.md under its own heading. `{by: ...}`
+        is recorded on the row — a person's word for themselves, or `agent:<name>`
+        for an operator agent the door admits (docs/agents.md)."""
+        row = suggestions.resolve(
+            settings.workdir, suggestion_id, accept=True, actor=str((payload or {}).get("by") or "")
+        )
         if row is None:
             raise HTTPException(status_code=404, detail="no such open suggestion")
         return {"accepted": True, "line": row["line"]}
 
     @app.post("/v1/memory/suggestions/{suggestion_id}/dismiss", dependencies=[Depends(guard)])
-    async def memory_suggestion_dismiss(suggestion_id: str) -> dict[str, Any]:
-        """Drop one queued line; nothing is written to memory."""
-        row = suggestions.resolve(settings.workdir, suggestion_id, accept=False)
+    async def memory_suggestion_dismiss(suggestion_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Drop one queued line; nothing is written to memory. `{by: ...}` as above."""
+        row = suggestions.resolve(
+            settings.workdir, suggestion_id, accept=False, actor=str((payload or {}).get("by") or "")
+        )
         if row is None:
             raise HTTPException(status_code=404, detail="no such open suggestion")
         return {"dismissed": True}
@@ -302,7 +317,7 @@ def register(app: FastAPI, settings: Settings, service: RunService, guard: Calla
         return {"name": name, "stamp": stamp, "content": path.read_text(encoding="utf-8")}
 
     @app.post("/v1/skills/{name}/history/{stamp}/restore", dependencies=[Depends(guard)])
-    async def skill_history_restore(name: str, stamp: int) -> dict[str, Any]:
+    async def skill_history_restore(name: str, stamp: int, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         """Put a displaced version back, in one call.
 
         History was readable and not restorable: the only way back was to GET a
@@ -327,12 +342,12 @@ def register(app: FastAPI, settings: Settings, service: RunService, guard: Calla
         snapshot(skill_dir, manifest)
         atomic_write(manifest, path.read_bytes())
         record_revision(
-            skill_dir, by="operator", reviewed=True, at=time.time(), detail={"action": "restored", "from": stamp}
+            skill_dir, by=_by(payload), reviewed=True, at=time.time(), detail={"action": "restored", "from": stamp}
         )
         return {"restored": True, "name": name, "stamp": stamp}
 
     @app.post("/v1/skills/{name}/review", dependencies=[Depends(guard)])
-    async def skill_review(name: str) -> dict[str, Any]:
+    async def skill_review(name: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         """Mark a runbook read without changing a character of it.
 
         "Reviewed" has only ever meant that somebody looked. Saving an edit
@@ -344,7 +359,7 @@ def register(app: FastAPI, settings: Settings, service: RunService, guard: Calla
         skill_dir = settings.workdir / ".claude" / "skills" / name
         if not (skill_dir / "SKILL.md").is_file():
             raise HTTPException(status_code=404, detail="skill not found")
-        record_revision(skill_dir, by="operator", reviewed=True, at=time.time(), detail={"action": "review"})
+        record_revision(skill_dir, by=_by(payload), reviewed=True, at=time.time(), detail={"action": "review"})
         return {"reviewed": True, "name": name}
 
     @app.get("/v1/skills/{name}/proposal", dependencies=[Depends(guard)])
@@ -359,7 +374,7 @@ def register(app: FastAPI, settings: Settings, service: RunService, guard: Calla
         return {"name": name, "content": path.read_text(encoding="utf-8")}
 
     @app.post("/v1/skills/{name}/proposal/approve", dependencies=[Depends(guard)])
-    async def skill_proposal_approve(name: str) -> dict[str, Any]:
+    async def skill_proposal_approve(name: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         """The consolidation becomes the manifest — through the same door every
         write uses: the displaced version is snapshotted first, and approving
         IS the review, so the runbook flips to reviewed."""
@@ -372,11 +387,11 @@ def register(app: FastAPI, settings: Settings, service: RunService, guard: Calla
         # Still here, and still useful, even though the loop now applies its own
         # drafts: a proposal parked by an older build is sitting on at least one
         # deployment, and the operator path is what clears it.
-        apply_consolidation(skill_dir, proposal.read_text(encoding="utf-8"), by="operator", at=time.time())
+        apply_consolidation(skill_dir, proposal.read_text(encoding="utf-8"), by=_by(payload), at=time.time())
         return {"approved": True, "name": name}
 
     @app.post("/v1/skills/{name}/proposal/reject", dependencies=[Depends(guard)])
-    async def skill_proposal_reject(name: str) -> dict[str, Any]:
+    async def skill_proposal_reject(name: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         """Drop the draft, note that somebody did — the manifest is untouched
         and the threshold will re-arm as cases keep arriving."""
         _require_name(name, kind="skill")
@@ -386,7 +401,11 @@ def register(app: FastAPI, settings: Settings, service: RunService, guard: Calla
             raise HTTPException(status_code=404, detail="no proposal")
         proposal.unlink(missing_ok=True)
         record_revision(
-            skill_dir, by="operator", reviewed=False, at=time.time(), detail={"action": "consolidation-rejected"}
+            skill_dir,
+            by=_by(payload),
+            reviewed=False,
+            at=time.time(),
+            detail={"action": "consolidation-rejected"},
         )
         return {"rejected": True, "name": name}
 
@@ -407,7 +426,7 @@ def register(app: FastAPI, settings: Settings, service: RunService, guard: Calla
             snapshot(skill_dir, manifest)
         atomic_write(manifest, raw)
         # Someone has now read it, which is the only thing "reviewed" means.
-        record_revision(skill_dir, by="operator", reviewed=True, at=time.time())
+        record_revision(skill_dir, by=_by(payload), reviewed=True, at=time.time())
         return {"saved": True, "name": name, "layer": "project", "bytes": len(raw)}
 
     @app.delete("/v1/skills/{name}", dependencies=[Depends(guard)])
