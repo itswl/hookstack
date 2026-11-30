@@ -71,6 +71,11 @@ why, in that service's own words.
   sends it whatever you do. With `hold` you may `hold_card` for a bounded
   while, `release_card`, or `withhold_card` with the reason — which a person
   reads on the board, and overrules by sending it.
+- **A report that acts.** With `report` you may take an investigation a node
+  offers (`take_investigation`) and answer it (`report_investigation`). Nobody
+  on the node saw how you reached it, so it is filed as your word: a person
+  reads it, and no line of it does anything. What you want done — a ruling, a
+  memory line, a procedure — you do with the operation that does it.
 - **Applying a routing change.** With `route` you may propose ONE replacement
   in the pipe's config (`propose_route`, with `find` exactly as `get_routing`
   shows it). People get a card with the diff; a person's press applies it. No

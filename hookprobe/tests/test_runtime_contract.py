@@ -110,7 +110,13 @@ def test_every_adapter_is_covered_by_this_suite() -> None:
     # `replay` is the rehearsal, not a runtime — and it is in the registry so it
     # is judged here rather than waved through as "just a demo". Its own
     # obligations are asserted in tests/test_engine_replay.py.
-    assert set(ADAPTERS) == {"claude", "codex", "pi", "replay"}
+    #
+    # `external` is not one either: the turn is offered to an investigator
+    # outside the node, so two of the five obligations have nothing here to
+    # hold on to. It is in the registry to be judged on saying so — every
+    # result `unaudited`, never priced, and read by the service as words —
+    # in tests/test_engine_external.py.
+    assert set(ADAPTERS) == {"claude", "codex", "pi", "replay", "external"}
 
 
 def test_the_contract_names_every_adapter_it_is_the_authority_for() -> None:

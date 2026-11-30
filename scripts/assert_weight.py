@@ -497,7 +497,20 @@ CEILINGS: dict[str, tuple[int, Path]] = {
     # agent held. Split: +166 source, +134 code. Each operation is one call to
     # the pipe's `/holds` after one read of the card as the pipe has it; the
     # bound, the clock and the rule about whose card it is are the pipe's.
-    "hookstack": (5150, Path("hookstack/README.md")),
+    # 5150 -> 5300 the same day, for an investigation taken from outside a node:
+    # `take_investigation`, `report_investigation`, and the offer on the queue.
+    # Split: +120 source, +107 code. Two calls to a node's own doors after one
+    # read of what it is offering. The rule that makes it safe — an unaudited
+    # report is words, and no line of it acts — is the investigator's, in the
+    # service that receives the report, and none of it is here.
+    #
+    # Four raises on the day the door shipped, and each is one sentence of the
+    # README's operations table: where a person keeps the last word (4750),
+    # routing (5000), a held card (5150), an outside investigator (5300). The
+    # three that followed the first were written down as proposals before the
+    # door merged, and are built now. What comes next is not on that list, so
+    # it meets this number as a question and not as a formality.
+    "hookstack": (5300, Path("hookstack/README.md")),
 }
 UNCAPPED = ("hookprobe",)
 

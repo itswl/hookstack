@@ -168,7 +168,14 @@ class Engine(Protocol):
     is `claude`, `codex`, `pi` — and one rehearsal, `replay`, in the same
     registry so the same suite judges it: a recorded investigation played back
     through the same gate and recorder, with no model behind it
-    (engine_replay.py). This docstring was written when there was one adapter,
+    (engine_replay.py). And one adapter that drives nothing at all, `external`:
+    the turn is offered to an investigator OUTSIDE this node, who takes it
+    through the operator's door and reports back (engine_external.py). It is in
+    the registry to be judged, and what it is judged on is honesty: it runs no
+    tool, so the first obligation below has nothing to gate, the second records
+    who took the turn and who answered and not what they ran, and every result
+    says `unaudited` — which the service reads as "words for a person, and
+    nothing else". This docstring was written when there was one adapter,
     against the question "what does a second have to fill", and each of the two
     runtimes that followed corrected it on a point its author could not have known:
     codex, that a gate which cannot LAUNCH is not a gate, and pi, that a
@@ -255,6 +262,13 @@ class Engine(Protocol):
     def describe_inputs(self, *, resume: str | None = None) -> dict[str, Any]:
         """The prompt inputs this engine would resolve for the next turn."""
         ...
+
+
+# The first line of a report nobody here watched being made (`EngineResult.unaudited`).
+_UNAUDITED = (
+    "Reported by {by}, from outside this node. Nothing it ran was recorded here: "
+    "read this as that investigator's word, and its numbers as its own."
+)
 
 
 class RunBusyError(RuntimeError):
@@ -1238,6 +1252,60 @@ class RunService:
     def get(self, session_key: str) -> Run | None:
         return self._store.get(session_key)
 
+    # ── an investigator outside this node (the `external` runtime) ────────
+
+    def offers(self) -> list[dict[str, Any]]:
+        """Turns this node is offering to an investigator outside it; none on any other runtime."""
+        listing = getattr(self._engine, "offers", None)
+        rows: list[dict[str, Any]] = listing() if listing else []
+        for row in rows:
+            run = self._store.get(row["session"])
+            row["title"] = str((run.meta.get("title") if run else "") or row["session"])[:160]
+        return rows
+
+    def take_offer(self, session_key: str, by: str) -> dict[str, Any]:
+        """Take one offered turn; the answer carries the brief a model would have been handed.
+
+        LookupError when nothing is on offer under that key — this node runs
+        its own engine, or the offer lapsed — and TakenError when somebody else
+        has it.
+        """
+        take = getattr(self._engine, "take", None)
+        run = self._store.get(session_key)
+        if take is None or run is None:
+            raise LookupError(session_key)
+        brief: dict[str, Any] = take(session_key, by)
+        run.meta["external"] = {"by": by, "taken_at": brief["taken_at"], "unaudited": True}
+        self._store.checkpoint(run)
+        self._board_changed()
+        return brief
+
+    def report_offer(self, session_key: str, by: str, *, text: str = "", failure: str = "", spend: Any = None) -> Run:
+        """Hand in the report of a turn `by` took — or say there is none, and why.
+
+        What the investigator says it spent is kept beside the run as its own
+        word (`meta.external.spend`). It is never this node's cost: the budget
+        breaker counts what this node paid for, and it paid for nothing here.
+        """
+        report = getattr(self._engine, "report", None)
+        run = self._store.get(session_key)
+        if report is None or run is None:
+            raise LookupError(session_key)
+        report(session_key, by, text=text, failure=failure)
+        said = spend if isinstance(spend, dict) else {}
+        run.meta["external"] = {
+            **(run.meta.get("external") or {}),
+            "reported_at": round(time.time(), 3),
+            # Three figures at most, numbers only: a claim, kept small.
+            "spend": {
+                key: float(said[key])
+                for key in ("cost_usd", "tokens", "seconds")
+                if isinstance(said.get(key), int | float) and not isinstance(said.get(key), bool)
+            },
+        }
+        self._store.checkpoint(run)
+        return run
+
     def record_recovery(self, source: str, title: str, *, event_id: Any = None) -> Run | None:
         """The condition an investigation was about has ended. Record it, spend nothing.
 
@@ -1500,6 +1568,24 @@ class RunService:
             return
 
         run.status = COMPLETED
+        if result.unaudited:
+            # A report from an investigator outside this node (engine_external).
+            # Nobody here saw a tool call, so it is words for a person and
+            # nothing else: every step below this one lets a line of a report
+            # ACT — queue a memory, file a ruling, park a procedure, become a
+            # runbook every later run is handed — and each of those is an
+            # operation the agent has at the door, behind a grant of its own.
+            # The first thing a reader meets is who wrote it and that nobody
+            # here watched.
+            taker = str((run.meta.get("external") or {}).get("by") or "an investigator outside this node")
+            run.text = f"{_UNAUDITED.format(by=taker)}\n\n{result.text}"
+            run.distilled = {"skipped": "an unaudited report teaches nothing"}
+            self._record_turn(run, result)
+            self._settle(run)
+            self._schedule_return(run)
+            self._note_landed()
+            logger.info("run completed unaudited session=%s by=%s", run.session_key, taker)
+            return
         # Suggestions ride the report as marker lines; lift them into the queue
         # before anything records or delivers the text.
         stripped, facts = suggestions.extract(result.text)
