@@ -160,6 +160,7 @@ What holds against an agent that is hostile or merely wrong:
 | the rung comes from the bearer, never from arguments | an agent raising itself with a well-shaped request |
 | no operation makes, grants or revokes an agent | an agent granting itself, by any name, on any transport |
 | `read` reaches a closed list of read paths | a door added to a service tomorrow becoming an agent's before anyone decides |
+| a name an operation is given is never a path: a call that would step up (`..`) or carry a query is not sent | an argument walking to a door the catalogue never offered — a runbook called `../agents/reviewer` was the node's role of that name, and went with it, until 2026-11-30 |
 | every write is a service's own door, behind its own gate | the door becoming a way around an allowlist, a cooldown or a verdict |
 | a person's word is final, in four places | an agent overruling a person, even one that skips the door |
 | every write is recorded; a ceiling per agent per minute | an act with no name on it; a loop pressing until something gives |
