@@ -66,20 +66,27 @@ class Stack:
         await self._client.aclose()
 
     def knows(self, service: str) -> bool:
-        return service in ("relay", "judge") or service in self._settings.nodes
+        # The judge is a service only where there is one. A deployment that
+        # routes with no brain behind the pipe names none (an empty
+        # HOOKSTACK_JUDGE_URL), and a judge nobody runs is then not read, not
+        # offered and not a standing "unreachable" in every queue.
+        if service == "judge":
+            return bool(self._settings.judge_url)
+        return service == "relay" or service in self._settings.nodes
+
+    def nodes(self) -> list[str]:
+        return list(self._settings.nodes)
 
     def services(self) -> list[str]:
-        return ["relay", "judge", *self._settings.nodes]
+        return ["relay", *(["judge"] if self.knows("judge") else []), *self._settings.nodes]
 
     def base(self, service: str) -> str:
         if service == "relay":
             return self._settings.relay_url
-        if service == "judge":
-            return self._settings.judge_url
-        node = self._settings.nodes.get(service)
-        if node is None:
+        known = self._settings.judge_url if service == "judge" else self._settings.nodes.get(service)
+        if not known:
             raise Far(service, 0, "this door is not told about that service")
-        return node
+        return known
 
     def headers(self, service: str, *, level: str = READ) -> dict[str, str]:
         """The credential a service's door asks for; none when it has none."""

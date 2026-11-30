@@ -29,7 +29,7 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | `HOOKSTACK_TIMEOUT_SECONDS` | `8.0` | One call to a service, before the door gives up and says so |
 | `HOOKSTACK_POLL_SECONDS` | `2.0` | How often a waiting list_work call looks again; never below half a second |
 | `HOOKSTACK_RELAY_URL` | `http://127.0.0.1:8100` | The pipe's address, inside the network the two share |
-| `HOOKSTACK_JUDGE_URL` | `http://127.0.0.1:8200` | The judge's address |
+| `HOOKSTACK_JUDGE_URL` | `http://127.0.0.1:8200` | The judge's address; set and empty where a deployment has no judge |
 | `HOOKSTACK_SIGNAL_URL` | *(empty)* | The pipe's front door for what an agent hands to people |
 | `HOOKSTACK_NODE_TOKEN` | *(empty)* | Each node's console token, from HOOKSTACK_NODE_TOKEN_<NAME> |
 | `HOOKSTACK_BOARD_URL` | *(empty)* | The pipe's board as the person's browser reaches it |

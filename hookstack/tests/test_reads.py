@@ -243,6 +243,83 @@ async def test_a_service_that_cannot_be_read_is_a_problem_not_a_quiet_absence(ri
     assert listed["problems"] == []
 
 
+async def test_a_deployment_with_no_judge_is_not_a_judge_nobody_can_reach(rig: Any, tmp_path: Any) -> None:
+    """A deployment may route with no brain behind the pipe — a watcher, a
+    planner, a work node. A door told of no judge reads none: before this the
+    default address was asked on every call and every queue opened with a
+    standing "judge unreachable", which a reader learns to scroll past — and
+    then scrolls past the day a node really is down."""
+    from dataclasses import replace
+
+    import httpx
+
+    from hookstack.app import create_app
+    from hookstack.stack import Stack
+    from hookstack.store import Store
+
+    family = Family()
+    del family.hosts["judge"]  # nothing answers there: one read of it would be a problem in the answer
+    alert = family.relay.event(source="inbound", title="disk 94%")
+    family.relay.chain(
+        str(alert),
+        [
+            {"id": alert, "at": NOW - 7200, "door": "inbound", "title": "disk 94%", "outcome": "routed"},
+            {
+                "id": alert + 1,
+                "at": NOW - 7100,
+                "door": "probe-notify",
+                "title": "disk 94% · investigation",
+                "outcome": "routed",
+                "asked": ["Ask why"],
+            },
+        ],
+    )
+    settings = replace(
+        rig.settings,
+        db_path=str(tmp_path / "no-judge.db"),
+        judge_url="",
+        judge_read_token="",
+        relay_read_token=family.relay.read,
+        relay_admin_token=family.relay.admin,
+        node_tokens={"probe": family.node.token},
+    )
+    stack = Stack(settings, transport=family.transport())
+    assert stack.services() == ["relay", "probe"] and not stack.knows("judge")
+    app = create_app(settings, store=Store(settings.db_path), stack=stack)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://door") as client,
+    ):
+        made = await client.post(
+            "/v1/agents", json={"name": "night-shift", "grants": {"rule": "enforce"}}, headers={"X-Admin-Token": LEASH}
+        )
+        bearer = _bearer(made.json()["token"])
+
+        async def op(name: str, **arguments: Any) -> httpx.Response:
+            return await client.post(f"/v1/ops/{name}", json={"arguments": arguments}, headers=bearer)
+
+        queue = (await op("list_work")).json()["result"]
+        assert queue["problems"] == [], "no judge is not a problem: there is nothing there to reach"
+        assert [item["kind"] for item in queue["items"]] == ["card_waiting"] and queue["counts"]["disagreement"] == 0
+        brief = (await op("get_brief", key=f"card_waiting:relay:{alert}")).json()["result"]
+        assert brief["problems"] == [] and "judgement" not in brief
+        assert brief["can"] == {"hand_over": "enforce"}, "nothing is offered about a verdict nobody gave"
+        assert (await op("whoami")).json()["result"]["services"]["judge"] == ""
+        # Its two operations say why, at either rung, and its board is nobody's.
+        for name, arguments in (
+            ("label", {"judgement_id": 1, "importance": "low", "reason": "the platform was right"}),
+            ("rule_judgement", {"judgement_id": 1, "ruling": "useless", "reason": "noise"}),
+        ):
+            told = (await op(name, **arguments)).json()
+            assert (told["outcome"], told["applied"]) == ("refused", False), told
+            assert "has no judge" in told["told"] and "HOOKSTACK_JUDGE_URL" in told["told"]
+        for name, arguments in (
+            ("get_status", {"service": "judge"}),
+            ("read", {"service": "judge", "path": "/status"}),
+        ):
+            assert (await op(name, **arguments)).status_code == 400, name
+
+
 async def test_an_item_may_be_taken_and_who_holds_it_is_said(rig: Any) -> None:
     mine, yours = await rig.agent("mine"), await rig.agent("yours")
     parked = Parked(rig)
