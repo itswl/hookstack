@@ -339,7 +339,7 @@ and is verified end to end by the stack smoke — an agent made in shadow, one
 grant raised, a ruling standing on the node and on the pipe, a hand-over
 reaching people, and the human path unchanged beside it. The pictures above
 are from that stack, on the rehearsal. No agent has yet worked a live queue
-through it, and the published quickstart gains the door at the next release.
+through it. The published quickstart carries the door since 0.12.0.
 
 ## Where this sits in an AI-native SDLC
 
