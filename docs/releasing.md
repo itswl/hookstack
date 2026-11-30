@@ -55,28 +55,34 @@ own message is still the note.
    `./.env`, then the default), but the rule stands: the same `.env` also
    chooses the investigator's runtime and model, and a stranger has neither.
 
-## A new image: the first release that carries one
+## A new image: what the first release that carried one took
 
 `hookstack` is the fifth image and the first added since the releases here
-began (2026-11-30, after 0.11.2). Two things are different for it, once:
+began. 0.12.0 carried it, and two things were different for it, once. They are
+written down for the sixth:
 
-- **The package does not exist yet.** The workflow pushes with the job token,
-  which links a package to the repository when it is first created. If that
-  push is denied, it is the registry's permission and not the workflow's — the
-  four before it each needed the operator's grant, per package.
-- **The quickstart gains a service.** Until that release the published
-  quickstart has no door, and `demo.sh` says so at its last step and stops
-  there. The release after adds the `hookstack` service to
-  `docker-compose.quickstart.yml`, digest-pinned like the other four, with the
-  pairs above it agreeing (`hookstack/README.md`, configuration) — and the
-  stranger's run in step 4 is where that is read back: an agent made in
-  shadow, one grant raised, its ruling standing under its own name.
+- **The package did not exist.** The workflow pushed with the job token, which
+  created the package and linked it to the repository. That push was not
+  refused, and the new package answered an anonymous pull the same day — the
+  four before it had each needed the operator's grant, per package, so it is
+  the thing to READ and not to assume: step 3's token-and-`HEAD` with no
+  credential, for the new image first. A quickstart pinned to an image a
+  stranger cannot pull is a broken quickstart, however green the release.
+- **The quickstart gained a service.** Up to that release the published
+  quickstart had no door, and `demo.sh` said so at its last step and stopped
+  there. The pull request that moved the pins added the `hookstack` service,
+  digest-pinned like the rest, with the two pairs it needs on the pipe's side
+  (the admin key its writes use, and the secret its hand-overs are signed
+  with) — and the stranger's run in step 4 is where that was read back: an
+  agent made in shadow, one grant raised, its ruling standing under its own
+  name.
 
-The release also owes its tag note the rollback lines a schema change asks for.
-An older judge opens the newer ledger — the columns it does not know are
-additive — and simply does not see an agent's rulings; an older pipe counts an
-agent's presses among people's; the door's own database is opened by nothing
-else.
+A release that changes a schema also owes its tag note the rollback lines. For
+that one: an older judge opens the newer ledger — the columns it does not know
+are additive — and simply does not see an agent's rulings; an older pipe counts
+an agent's presses among people's, never sends a row an agent withheld, and
+sends one still waiting on a hold at its due time; the door's own database is
+opened by nothing else.
 
 ## A note on tags vs. digests
 

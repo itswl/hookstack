@@ -132,6 +132,6 @@ agent outside the stack as an investigator's runtime, a card waiting while an
 agent holds the item, and the pipe's own configuration through the door. All
 three were built the same day, each with what the building changed written
 into its note. The published
-quickstart gains the door at the next release, and no agent has yet worked a
-live queue through it — the evidence is the stack smoke, end to end, on the
+quickstart carries the door since 0.12.0. No agent has yet worked a live
+queue through it — the evidence is the stack smoke, end to end, on the
 rehearsal.

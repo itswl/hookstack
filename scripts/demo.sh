@@ -27,8 +27,8 @@
 # loop the fourth one starts: a report, a card, an approve press through the
 # pipe's own door, two allowlisted observations executed, the condition ending,
 # and the pipe's audit record of the whole chain. Last, where the operator's
-# door is up (the compose at the repo root; the published quickstart gains it
-# after 0.11.2): an agent on the controls — made in shadow by a person, checked
+# door is up (the published quickstart since 0.12.0, and the compose at the
+# repo root): an agent on the controls — made in shadow by a person, checked
 # and recorded, one grant raised, and its ruling standing under its own name.
 #   1. a fresh alert        -> ai        (the stub is called, tokens are billed)
 #   2. the same alert again -> reuse     (same identity in the window: no call)
@@ -312,7 +312,7 @@ for row in call(f"{door}/v1/ops/list_actions", headers=bearer)["result"]["rows"]
 PY
   door_page="$door/"
 else
-  echo "(the operator's door is not up on $door: the published quickstart gains it after 0.11.2 — docker compose up -d --build at the repo root has it)"
+  echo "(the operator's door is not up on $door: it is in the published quickstart since 0.12.0 — this stack was started from an older file, or without it)"
 fi
 
 printf '\nThis was a rehearsal: no model was called, and nothing ran except the two observations a person approved.\n'

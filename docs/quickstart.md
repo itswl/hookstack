@@ -24,8 +24,8 @@ upstreams ──► hookrelay ──► hookjudge ──► hookrelay ──► 
 
 A fourth, **hookstack**, is the operator's door: one token for an agent that
 works the queue under grants a person set, with the person keeping every path
-they had. It runs from source today and is in these published images from the
-next release ([agents and people](agents.md)).
+they had. It is in these published images since 0.12.0
+([agents and people](agents.md)).
 
 Nothing touches production without a signed press. Read
 [the overview](../OVERVIEW.md) for the tour, or
