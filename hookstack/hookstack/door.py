@@ -26,6 +26,7 @@ by which the door does a thing a service's door does not already do.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -161,6 +162,17 @@ class Door:
             raise ValueError(f"no operation {name!r}; whoami lists them")
         args = validate(op, raw)
         if op.kind == READ:
+            if op.grant and who.mode(op.grant) == "off":
+                # The one read that needs a grant (see the catalogue). Answered,
+                # not recorded: nothing was looked at.
+                return {
+                    "op": name,
+                    "grant": op.grant,
+                    "outcome": REFUSED,
+                    "applied": False,
+                    "mode": "off",
+                    "told": f"not granted: this caller has no {op.grant} grant",
+                }
             return _answer(READ, name, await getattr(self, f"read_{name}")(args, who))
         if op.kind == CLAIM:
             return _answer(ACTED, name, await getattr(self, f"claim_{name}")(args, who), applied=True)
@@ -377,7 +389,7 @@ class Door:
             "operations": {
                 op.name: ladder[op.grant] for op in OPS if op.kind == WRITE and ladder.get(op.grant, "off") != "off"
             },
-            "reads": [op.name for op in OPS if op.kind == READ],
+            "reads": [op.name for op in OPS if op.kind == READ and ladder.get(op.grant, "") != "off"],
             "claims": [op.name for op in OPS if op.kind == CLAIM],
             "services": {
                 "relay": self.settings.relay_url,
@@ -605,6 +617,31 @@ class Door:
             "path": path,
             "data": await self.stack.get(service, path, dict(parse_qsl(str(args.get("query") or "")))),
         }
+
+    async def read_get_routing(self, args: dict[str, Any], who: Principal) -> dict[str, Any]:
+        """The pipe's routing, whole, through its admin key — which is why this
+        read is granted and the others are not."""
+        problems: list[dict[str, Any]] = []
+        config, topology, proposed = await asyncio.gather(
+            work.read_or_problem(self.stack.get_admin("relay", "/config"), "relay", problems),
+            work.read_or_problem(self.stack.get_admin("relay", "/topology"), "relay", problems),
+            work.read_or_problem(self.stack.get_admin("relay", "/config/proposals"), "relay", problems),
+        )
+        out: dict[str, Any] = {
+            "config": (config or {}).get("yaml"),
+            "path": (config or {}).get("path"),
+            "topology": topology,
+            "proposals": [
+                {key: row[key] for key in ("id", "status", "proposed_by", "reason", "created_at", "decided_by")}
+                for row in (proposed or {}).get("proposals") or []
+            ],
+            "problems": problems,
+        }
+        if args.get("source"):
+            # What one payload would do through the routing as it runs: the
+            # pipe's own dry run, which records and delivers nothing.
+            out["sample"] = await self.stack.post("relay", f"/explain/{args['source']}", _payload_of(args), admin=True)
+        return out
 
     # ── claims: the door's own ledger, no service touched ────────────────
 
@@ -932,6 +969,54 @@ class Door:
         answer = await self.stack.post(args["node"], f"/v1/runs/{args['session']}/handoff", {"by": who.actor})
         return "handed off", answer
 
+    def _route_body(self, args: dict[str, Any], who: Principal, *, dry_run: bool) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "find": args["find"],
+            "replace": args.get("replace", ""),
+            "by": who.actor,
+            "reason": args["reason"],
+            "dry_run": dry_run,
+        }
+        if args.get("source"):
+            body["sample"] = {"source": args["source"], "payload": _payload_of(args)}
+        return body
+
+    async def look_propose_route(self, args: dict[str, Any], who: Principal, mode: str) -> Look:
+        if off := self._switched_off("relay"):
+            return _stop(REFUSED, off)
+        if not self.settings.signal_url:
+            return _stop(
+                REFUSED, "this door has no signal door (HOOKSTACK_SIGNAL_URL): a proposal could not reach a person"
+            )
+        try:
+            # The pipe validates, and keeps nothing: what would be on the card.
+            seen = await self.stack.post(
+                "relay", "/config/proposals", self._route_body(args, who, dry_run=True), admin=True
+            )
+        except Far as far:
+            if far.status == 409:  # a person put this exact change back
+                return _stop(MOOT, far.detail)
+            raise  # refused, in the pipe's own words: `Door.call` records it
+        would = {key: seen.get(key) for key in ("diff", "changes", "digest", "appliable", "sample") if key in seen}
+        return _go(would=would, applies="a person's press on the card, and no operation")
+
+    async def do_propose_route(self, args: dict[str, Any], who: Principal, look: Look) -> tuple[str, dict[str, Any]]:
+        filed = await self.stack.post(
+            "relay", "/config/proposals", self._route_body(args, who, dry_run=False), admin=True
+        )
+        sent = await self.stack.signal(
+            signals.route_proposal(who.actor, filed=filed, why=str(args["reason"]), board=self.settings.board_url)
+        )
+        how = (
+            "the card carries Apply and Put it back, and a person presses them"
+            if filed.get("appliable")
+            else "this pipe applies none from a card, so the card tells a person to edit the file"
+        )
+        return (
+            f"proposed as #{filed.get('id')} and sent to people as event {sent.get('event_id')}: {how}",
+            {"proposal": filed.get("id"), "digest": filed.get("digest"), "event_id": sent.get("event_id")},
+        )
+
     async def look_hand_over(self, args: dict[str, Any], who: Principal, mode: str) -> Look:
         key = str(args["key"])
         work.parse_key(key)
@@ -987,6 +1072,14 @@ class Door:
             )
         )
         return f"sent to people as event {answer.get('event_id')}", answer
+
+
+def _payload_of(args: dict[str, Any]) -> Any:
+    """The sample payload an argument carried as JSON; an empty object when none was given."""
+    try:
+        return json.loads(str(args.get("payload") or "{}"))
+    except ValueError:
+        raise ValueError("payload must be JSON: the sample as its sender would post it") from None
 
 
 def _answer(outcome: str, name: str, result: Any, *, applied: bool = False) -> dict[str, Any]:

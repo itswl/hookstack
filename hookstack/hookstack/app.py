@@ -363,7 +363,7 @@ def _view(op: Any, ladder: dict[str, str]) -> dict[str, Any]:
         "summary": op.summary.strip(),
         "args": {arg.name: {"type": arg.type, "required": arg.required} for arg in op.args},
     }
-    if op.kind == WRITE:
+    if op.grant:
         out.update(grant=op.grant, mode=ladder.get(op.grant, "off"), shadow=op.shadow)
     return out
 

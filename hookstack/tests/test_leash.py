@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from hookstack import tokens
+from hookstack.catalogue import ROLES
 from hookstack.principal import AGENT, PERSON, Principal, ladder_for, resolve
 from hookstack.settings import Settings
 from tests.conftest import LEASH
@@ -45,6 +46,7 @@ async def test_an_agent_is_made_by_a_person_its_token_shown_once_and_kept_as_a_d
         "investigate": "enforce",
         "memory": "off",
         "escalate": "enforce",
+        "route": "off",
     }
     assert "token_hash" not in body["agent"]
 
@@ -283,7 +285,9 @@ def test_the_ladder_is_the_role_plus_its_exceptions() -> None:
         "approve": "enforce",
         "memory": "off",
         "handoff": "shadow",
+        "route": "off",
     }
+    assert all(ladder_for(role, False, {})["route"] == "off" for role in ROLES), "a role came with the routing"
     assert ladder_for("observer", False, {"rule": "shadow"})["rule"] == "shadow"
     person = Principal(PERSON, "dana", "person", admin=True)
     assert person.actor == "operator:dana" and person.mode("approve") == "enforce"

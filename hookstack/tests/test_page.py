@@ -224,7 +224,7 @@ async def test_the_page_holds_the_leash_with_a_seal_and_never_the_key(rig: Any) 
     )
     assert moved.status_code == 303 and moved.headers["location"] == "/"
     assert (await rig.read(token, "whoami"))["grants"] == {
-        grant: "enforce" if grant == "rule" else "shadow" if grant != "memory" else "off" for grant in GRANTS
+        grant: "enforce" if grant == "rule" else "off" if grant in ("memory", "route") else "shadow" for grant in GRANTS
     }
     (line, *_) = (await rig.client.get("/v1/agents", headers=ADMIN)).json()["leash"]
     assert (line["action"], line["by"]) == ("grant", "operator:on-call")

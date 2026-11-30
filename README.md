@@ -74,6 +74,6 @@ The same pipe also carries an operator's own work signals to a planner and, on a
 
 ## Developing
 
-`bash scripts/gate.sh` runs every service's gate plus the stack checks. Read its verdict before you commit. The pipe caps itself at 7,000 source lines, the judge at 4,000 and the operator's door at 4,750; the investigator is uncapped.
+`bash scripts/gate.sh` runs every service's gate plus the stack checks. Read its verdict before you commit. The pipe caps itself at 7,300 source lines, the judge at 4,000 and the operator's door at 5,000; the investigator is uncapped.
 
 MIT licensed.

@@ -68,6 +68,14 @@ def test_every_key_the_page_asks_for_exists():
     assert sorted(asked - KEYS) == []
 
 
+def test_every_kind_of_press_the_ledger_can_hold_has_its_own_word_on_the_board():
+    """A kind the page does not know is drawn as "Pressed", which says nothing
+    about what a person did. The `config` kind arrived without its word once."""
+    from hookrelay import actions
+
+    assert set(actions.OPERATOR_KINDS) <= set(_js_names("obj", "PRESS_KINDS"))
+
+
 def test_the_page_speaks_chinese_to_a_chinese_browser_and_remembers_a_choice():
     assert "localStorage.getItem(LANG_KEY)" in SCRIPT and "/^zh/i.test(navigator.language" in SCRIPT
     assert STRINGS["zh"]["tab.alerts"] == "告警" and STRINGS["en"]["tab.alerts"] == "Alerts"
