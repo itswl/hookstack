@@ -122,8 +122,14 @@ may stop at this layer.
 3. the PR's GitHub checks are all green, CodeQL and dependency review included;
 4. no human has commented asking for a change;
 5. the diff touches none of the red-line paths below;
-6. the merge matches the repository's history: a merge commit whose subject is
-   `Merge pull request #N (<branch>): <one sentence>`.
+6. the merge is made **in the checkout, as the identity it is configured
+   with**, and pushed — `git merge --no-ff <branch> -m "Merge pull request #N
+   (<branch>): <one sentence>"` on an up-to-date `main`, then `git push origin
+   main`. Never the host's merge button, `gh pr merge`, or a native merge
+   tool: a merge the host makes is authored under whatever the account's
+   profile says and committed by the host, which is not the identity of the
+   commits beside it (`AGENTS.md`). The host closes the PR as merged when the
+   push lands; verify that (§7.8) and delete the branch.
 
 **L3 · a human decides** (goes into "Needs you", at most five):
 - tagging, cutting a Release, re-pinning the quickstart digest;
@@ -477,8 +483,9 @@ work today" and "did not run today" have to be distinguishable from outside.
 
 ## Appendix A · Commands
 
-When the host offers native PR tools (read, review, merge), prefer them; `gh` is
-the portable fallback. Never run the same action through both.
+When the host offers native PR tools for reading and reviewing, prefer them;
+`gh` is the portable fallback. Never run the same action through both. A merge
+is neither's: it is made in the checkout and pushed (L2.6).
 
 ```bash
 # Inventory
