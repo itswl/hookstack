@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from hookprobe import handoff
+from hookprobe import audit, handoff
 
 
 class _Run:
@@ -128,6 +128,29 @@ def test_the_endpoint_separates_off_from_missing_from_unfinished(tmp_path) -> No
     wired, store2, headers2, Run2 = _client(tmp_path / "b", handoff_url="http://pipe/hook/x", handoff_secret="s")
     _settled(store2, Run2, "probe:watch:2", "")
     assert wired.post("/v1/runs/probe:watch:2/handoff", headers=headers2).status_code == 409
+
+
+def test_the_run_and_the_audit_line_say_who_read_the_plan(tmp_path, monkeypatch) -> None:
+    """`by` is who read it. Through the operator's door it is `agent:<name>`
+    (docs/agents.md), and the record left on this node names the agent — with no
+    door in sight, for whoever reads the node itself."""
+    monkeypatch.setattr(handoff, "send", lambda url, secret, run, text: {"event_id": 5})
+    lines: list[dict] = []
+    monkeypatch.setattr(audit, "append", lambda directory, line: lines.append(line))
+    client, store, headers, Run = _client(tmp_path, handoff_url="http://pipe/hook/x")
+    _settled(store, Run, "probe:watch:3", "the plan")
+
+    agent = client.post("/v1/runs/probe:watch:3/handoff", json={"by": "agent:night-shift"}, headers=headers)
+    assert agent.status_code == 200
+    assert agent.json() == {"handed_off": True, "session": "probe:watch:3", "event_id": 5}
+    assert store.get("probe:watch:3").meta["handed_off_by"] == "agent:night-shift"
+    assert lines[-1]["tool"] == "Handoff" and lines[-1]["error"] is False
+    assert lines[-1]["detail"] == "handed off by agent:night-shift to http://pipe/hook/x"
+
+    _settled(store, Run, "probe:watch:4", "the plan")
+    assert client.post("/v1/runs/probe:watch:4/handoff", headers=headers).status_code == 200
+    assert store.get("probe:watch:4").meta["handed_off_by"] == "console", "absent, it says console, as it always has"
+    assert "handed off by console" in lines[-1]["detail"]
 
 
 def test_the_button_needs_the_operators_token(tmp_path) -> None:

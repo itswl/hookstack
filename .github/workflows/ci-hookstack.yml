@@ -1,0 +1,89 @@
+name: ci-hookstack
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["hookstack/**", "!hookstack/**/*.md", ".github/workflows/ci-hookstack.yml"]
+  push:
+    branches: [main]
+    paths: ["hookstack/**", "!hookstack/**/*.md", ".github/workflows/ci-hookstack.yml"]
+
+permissions:
+  contents: read
+
+# One run per branch or PR at a time; a push supersedes the run it interrupted.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One job: the suite is hermetic. The three services the door federates are
+  # stand-ins speaking their doors over one in-process transport; whether the
+  # REAL services still keep that contract is ci-stack's smoke to say.
+  # scripts/gate.sh runs this exact list locally.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: hookstack
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          # The version this service SHIPS (Dockerfile: python:3.15-slim).
+          python-version: "3.15"
+          cache: "pip"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q hookstack tests
+      - run: ruff check hookstack tests
+      - run: ruff format --check hookstack tests
+      - run: python -m mypy hookstack
+      - run: python -m bandit -q -r hookstack
+      # Coverage floor, matching gate.sh: a regression catch, not a target.
+      - run: pytest -q --cov=hookstack --cov-fail-under=90
+      - run: python -m pip_audit --progress-spinner off
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: ./hookstack
+          load: true
+          tags: hookstack-ci:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # The image's CMD is `python -m hookstack` with no argument: that is the
+      # server, and a container that printed usage and exited would be
+      # "unhealthy" and nothing else. Read it back as the three callers do.
+      - name: the built image boots, makes an agent, and answers it over HTTP and stdio
+        run: |
+          docker run -d --name door -p 8400:8400 \
+            -e HOOKSTACK_DB=/tmp/door.db -e HOOKSTACK_ADMIN_TOKEN=ci-leash hookstack-ci:latest
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8400/healthz > /dev/null && break
+            sleep 1
+          done
+          # The log BEFORE the failure, not after it.
+          curl -sf http://127.0.0.1:8400/healthz || {
+            echo '--- it never became healthy; the container said: ---'
+            docker logs door 2>&1 | tail -40
+            exit 1
+          }
+          token="$(curl -sf -X POST http://127.0.0.1:8400/v1/agents \
+            -H 'X-Admin-Token: ci-leash' -H 'content-type: application/json' \
+            -d '{"name":"ci","shadow":true}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+          test -n "$token"
+          curl -sf http://127.0.0.1:8400/v1/ops/whoami -H "Authorization: Bearer $token" | tee /tmp/who.json
+          grep -q '"actor": *"agent:ci"' /tmp/who.json
+          # And the CLI the image carries, as an MCP client's stdio server.
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}' \
+            | docker exec -i -e HOOKSTACK_URL=http://127.0.0.1:8400 -e HOOKSTACK_AGENT_TOKEN="$token" \
+                door python -m hookstack mcp | tee /tmp/mcp.json
+          grep -q '"actor":"agent:ci"' /tmp/mcp.json
+          docker logs door | tail -20

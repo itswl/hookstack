@@ -9,7 +9,7 @@ something else, and nothing read a Dockerfile and a workflow together.
 
     python3 scripts/assert_python_pins.py
 
-For each of hookrelay, hookjudge and hookprobe the Dockerfile's FROM is the
+For each of hookrelay, hookjudge, hookprobe and hookstack the Dockerfile's FROM is the
 one truth; the service's ci file and the release gate matrix must agree with
 it. The versions differ BETWEEN services on purpose — hookprobe's image also
 carries Node and the Claude CLI and moved later — so this asserts agreement
@@ -34,11 +34,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-SERVICES = ("hookrelay", "hookjudge", "hookprobe")
+SERVICES = ("hookrelay", "hookjudge", "hookprobe", "hookstack")
 CI_FILE = {
     "hookrelay": ".github/workflows/ci.yml",
     "hookjudge": ".github/workflows/ci-hookjudge.yml",
     "hookprobe": ".github/workflows/ci-hookprobe.yml",
+    "hookstack": ".github/workflows/ci-hookstack.yml",
 }
 RELEASE = ".github/workflows/release.yml"
 

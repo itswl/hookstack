@@ -1153,6 +1153,9 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
   "flag.refused_title.other": "the read-only guard refused {n} calls in this run",
   "ruling.useful": "Found the cause",
   "ruling.useless": "Missed it",
+  "ruling.by": "ruled by {who}",
+  "ruling.by_agent": "ruled by an agent, {who} — not a person's word",
+  "ruling.by_patrol": "inferred by the patrol {who}, not a person's word",
   "spend.bar": "{day} · {cost} · {n} runs",
   "spend.priced": "priced from recorded tokens at this node's declared rates",
   "spend.total": "14 days {cost}",
@@ -1413,6 +1416,8 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
   "worth.tail": "{u} of {ruled} ruled found the cause",
   "worth.inferred": " ({n} inferred, not a person's)",
   "worth.all_inferred": " (all inferred, not a person's)",
+  "worth.agents": " ({n} by an agent, not a person's)",
+  "worth.all_agents": " (all by an agent, not a person's)",
   "worth.title": "investigations in the spend window, what they cost, and how many a person said found the cause",
   "worth.misses": "{n} ruled a miss",
   "st.title": "Settings",
@@ -1510,6 +1515,9 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
   "flag.refused_title.other": "只读守卫在这次运行里拒绝了 {n} 次调用",
   "ruling.useful": "找到原因",
   "ruling.useless": "没找到",
+  "ruling.by": "{who} 裁定的",
+  "ruling.by_agent": "代理 {who} 裁定的 —— 不是人的话",
+  "ruling.by_patrol": "巡检 {who} 推断的 —— 不是人说的话",
   "spend.bar": "{day} · {cost} · {n} 次运行",
   "spend.priced": "按这个节点声明的单价，用记录下的词元计价",
   "spend.total": "14 天 {cost}",
@@ -1770,6 +1778,8 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
   "worth.tail": "裁定的 {ruled} 次里 {u} 次找到原因",
   "worth.inferred": "（{n} 次是推断，不是人说的）",
   "worth.all_inferred": "（全部是推断，不是人说的）",
+  "worth.agents": "（{n} 次是代理裁定，不是人说的）",
+  "worth.all_agents": "（全部是代理裁定，不是人说的）",
   "worth.title": "花费窗口内的调查、花了多少，以及有人说找到原因的次数",
   "worth.misses": "{n} 次被裁定没找到",
   "st.title": "设置",
@@ -2316,9 +2326,19 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
   // A person's ruling, pressed on the card it arrived as. An unruled run is
   // unrated, never "not useful".
   function rulingFlag(x) {
-    if (x.ruling === "useful") return '<span class="kind ok-t">' + esc(t("ruling.useful")) + "</span>";
-    if (x.ruling === "useless") return '<span class="kind bad-t">' + esc(t("ruling.useless")) + "</span>";
+    // Who gave it, on the chip's own hover: since 2026-11-30 an agent can rule,
+    // and a ruling read as a person's when it is not is the mistake this page
+    // keeps guarding against.
+    const by = x.ruling && x.ruled_by ? ` title="${attr(rulingBy(x))}"` : "";
+    if (x.ruling === "useful") return '<span class="kind ok-t"' + by + ">" + esc(t("ruling.useful")) + "</span>";
+    if (x.ruling === "useless") return '<span class="kind bad-t"' + by + ">" + esc(t("ruling.useless")) + "</span>";
     return "";
+  }
+  function rulingBy(x) {
+    const who = String(x.ruled_by || "");
+    if (!who) return "";
+    if (who.indexOf("patrol:") === 0) return t("ruling.by_patrol", { who: who.slice(7) });
+    return t(x.ruled_by_agent || who.indexOf("agent:") === 0 ? "ruling.by_agent" : "ruling.by", { who });
   }
   function fmtTok(n) {
     n = Number(n) || 0;
@@ -2767,7 +2787,10 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
       parts.push(`<div class="rule-bar"><span>${esc(t("detail.worth_it"))}</span>` +
         `<button class="btn sm ${rl === "useful" ? "on" : ""}" type="button" data-rule="useful">${esc(t("ruling.useful"))}</button>` +
         `<button class="btn sm ${rl === "useless" ? "on" : ""}" type="button" data-rule="useless">${esc(t("ruling.useless"))}</button>` +
-        (rl ? `<button class="btn sm ghost" type="button" data-rule="clear">${esc(t("detail.clear_ruling"))}</button>` : "") + "</div>");
+        (rl ? `<button class="btn sm ghost" type="button" data-rule="clear">${esc(t("detail.clear_ruling"))}</button>` : "") +
+        // Whose word the standing ruling is, and its reason when one was filed.
+        (run.ruled_by ? `<span class="muted">${esc(rulingBy(run))}${run.ruled_why ? " — " + esc(run.ruled_why) : ""}</span>` : "") +
+        "</div>");
       // What this investigation learned, offered as a runbook draft; saving it
       // is the operator's click.
       parts.push(`<div class="bar-actions"><button class="btn sm" type="button" data-act="distill">${icon("book")}${esc(t("detail.distill"))}</button></div>`);
@@ -3382,11 +3405,17 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
     // English is the service's own sentence (ops._worth_line), printed as it
     // arrives; Chinese is the same sentence from the same four numbers.
     if (LANG !== "zh") return b.worth || "";
-    const n = Number(b.investigations || 0), u = Number(b.ruled_useful || 0), x = Number(b.ruled_useless || 0), inf = Number(b.ruled_inferred || 0);
+    const n = Number(b.investigations || 0), u = Number(b.ruled_useful || 0), x = Number(b.ruled_useless || 0);
+    const inf = Number(b.ruled_inferred || 0), ag = Number(b.ruled_by_agents || 0);
     const head = t("worth.head", { n, cost: "$" + Number(b.spent_usd || 0).toFixed(2) });
     const ruled = u + x;
     if (!ruled) return head + " · " + t("worth.none");
-    return head + "，" + t("worth.tail", { u, ruled }) + (inf ? t(inf < ruled ? "worth.inferred" : "worth.all_inferred", { n: inf }) : "");
+    // Each kind of ruling that is not a person's is said apart, as the English
+    // sentence says it: an inference and an agent's are different things.
+    const notes = [];
+    if (inf) notes.push(t(inf === ruled && !ag ? "worth.all_inferred" : "worth.inferred", { n: inf }));
+    if (ag) notes.push(t(ag === ruled && !inf ? "worth.all_agents" : "worth.agents", { n: ag }));
+    return head + "，" + t("worth.tail", { u, ruled }) + notes.join("");
   }
   async function refreshBudget() {
     const el = $("#budget");

@@ -26,7 +26,10 @@
 # Four alerts, chosen so every judgement route fires at least once, and then the
 # loop the fourth one starts: a report, a card, an approve press through the
 # pipe's own door, two allowlisted observations executed, the condition ending,
-# and the pipe's audit record of the whole chain.
+# and the pipe's audit record of the whole chain. Last, where the operator's
+# door is up (the compose at the repo root; the published quickstart gains it
+# after 0.11.2): an agent on the controls — made in shadow by a person, checked
+# and recorded, one grant raised, and its ruling standing under its own name.
 #   1. a fresh alert        -> ai        (the stub is called, tokens are billed)
 #   2. the same alert again -> reuse     (same identity in the window: no call)
 #   3. its recovery         -> recovery  (reuses the FIRING's verdict — a
@@ -240,8 +243,81 @@ if [ -n "$press_failed" ]; then
   exit 1
 fi
 
+# The door's admin key the way compose resolved it: the shell, then ./.env, then
+# the compose file's demo default — the same order the investigator's takes.
+door="${HOOKSTACK_DOOR_URL:-http://127.0.0.1:8400}"
+dtoken="${HOOKSTACK_ADMIN_TOKEN:-$(dotenv HOOKSTACK_ADMIN_TOKEN)}"
+dtoken="${dtoken:-demo-admin-secret}"
+door_page=""
+if curl -sf "$door/healthz" >/dev/null 2>&1; then
+  say "10. an agent on the controls — made in shadow by a person, checked and recorded; one grant raised"
+  # The shell's proxy settings are not a neighbour's business.
+  DOOR="$door" LEASH="$dtoken" PROBE="$probe" PTOKEN="$ptoken" python3 - <<'PY'
+import json, os, urllib.error, urllib.request
+
+door, probe = os.environ["DOOR"], os.environ["PROBE"]
+open_it = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def call(url, body=None, headers=(), method=None):
+    data = None if body is None else json.dumps(body).encode()
+    asked = urllib.request.Request(url, data=data, method=method or ("GET" if body is None else "POST"),
+                                   headers={"Content-Type": "application/json", **headers})
+    with open_it.open(asked, timeout=30) as answer:
+        return json.loads(answer.read())
+
+
+leash = {"X-Admin-Token": os.environ["LEASH"]}
+try:
+    made = call(f"{door}/v1/agents", {"name": "demo-agent", "shadow": True}, leash)
+except urllib.error.HTTPError as refused:
+    if refused.code == 409:
+        print("  an agent called demo-agent already exists on this door: the demo ran on this stack before,")
+        print("  and a name is never reused. Its record is on the leash page; nothing more to show.")
+    else:
+        print(f"  the door refused this leash key ({refused.code}): HOOKSTACK_ADMIN_TOKEN here is not the one the door")
+        print("  was started with. The loop above is unaffected; the agent step needs the key compose resolved.")
+    raise SystemExit(0) from None
+bearer = {"Authorization": f"Bearer {made['token']}"}
+print(f"a person made {made['agent']['name']} in shadow; its token was shown once, to them alone, and is not printed here")
+
+
+def op(name, **arguments):
+    answer = call(f"{door}/v1/ops/{name}", {"arguments": arguments}, bearer)
+    print(f"  {name:<9} {answer['outcome']:<11} {answer['mode']:<8} {str(answer.get('told') or '')[:78]}")
+    return answer
+
+
+queue = call(f"{door}/v1/ops/list_work", headers=bearer)["result"]
+kinds: dict[str, int] = {}
+for item in queue["items"]:
+    kinds[item["kind"]] = kinds.get(item["kind"], 0) + 1
+print(f"what is waiting, across every service: {kinds or 'nothing'}")
+item = next((i for i in queue["items"] if i["kind"] == "run_unruled" and "rule_run" in (i.get("can") or {})), None)
+if item:
+    ask = {"node": item["where"], "session": item["refs"]["session"], "ruling": "useful",
+           "why": "the report named the cause, and the fix held"}
+    op("rule_run", **ask)  # in shadow: checked against the node, written to the record, not done
+    call(f"{door}/v1/agents/demo-agent/grants/rule", {"mode": "enforce"}, leash, "PUT")  # ONE grant, by a person
+    op("rule_run", **ask)
+    run = call(f"{probe}/v1/runs/{item['refs']['session']}",
+               headers={"Authorization": f"Bearer {os.environ['PTOKEN']}"} if os.environ["PTOKEN"] else ())
+    print(f"  the investigator's own record of that investigation now reads: ruled {run['ruling']} by {run['ruled_by']}")
+    print(f"  and the pipe's board shows who answered: {os.environ.get('RELAY_URL', 'http://127.0.0.1:8100')}")
+else:
+    print("  nothing is unruled on this stack, so there is no ruling for the agent to try")
+print("the door's record of this agent, newest first:")
+for row in call(f"{door}/v1/ops/list_actions", headers=bearer)["result"]["rows"]:
+    print(f"  {row['operation']:<9} {row['outcome']:<11} {row['mode']:<8} {str(row['reason'])[:70]}")
+PY
+  door_page="$door/"
+else
+  echo "(the operator's door is not up on $door: the published quickstart gains it after 0.11.2 — docker compose up -d --build at the repo root has it)"
+fi
+
 printf '\nThis was a rehearsal: no model was called, and nothing ran except the two observations a person approved.\n'
 printf 'The boards:  %s  (pipe)   %s  (judge)   %s/ui  (investigator)\n' "$base" "$judge" "$probe"
+[ -n "$door_page" ] && printf 'The leash:   %s  (a browser asks for the admin key itself; .env may set HOOKSTACK_ADMIN_TOKEN)\n' "$door_page"
 printf 'What the operator would have received:  docker compose logs -f sink\n'
 printf 'To investigate for real:  HOOKPROBE_RUNTIME=claude HOOKPROBE_MODEL=claude-opus-5 ANTHROPIC_API_KEY=sk-ant-... \\\n'
 printf '    docker compose -f docker-compose.quickstart.yml up -d\n'

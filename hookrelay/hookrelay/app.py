@@ -5,6 +5,8 @@ Endpoints:
     GET  /status          queue health + recent decisions (read token)
     POST /silences        quiet a source or everything (admin token)
     DELETE /silences/{id}
+    POST /card-action     a button pressed on a card (signed token)
+    POST /actions         a press that happened off a card, written down (admin token)
     GET  /healthz
 """
 
@@ -30,6 +32,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 
 from hookrelay import actions, channels, metrics, registry
+from hookrelay.actors import agent_name, is_agent
 from hookrelay.alarm import SelfAlarm
 from hookrelay.breaker import CircuitBreaker
 from hookrelay.config import Config, ConfigError, Source, _warn_posture_mix
@@ -39,7 +42,7 @@ from hookrelay.live import Live
 from hookrelay.pipeline import handle_hook, record_storm_suppressed, settle_folds
 from hookrelay.security import replay_token, token_ok, verify_signature
 from hookrelay.settings import Settings
-from hookrelay.store import Store, button_labels, now_ts
+from hookrelay.store import _ACTION_SOURCE, Store, button_labels, now_ts
 from hookrelay.timeline import render as render_timeline
 from hookrelay.topology import render as render_topology
 
@@ -103,9 +106,14 @@ def _redact_secrets(text: str) -> str:
 
 logger = logging.getLogger("hookrelay.app")
 
-# The synthetic source a card press is recorded under. Named rather than blank
-# so it is obvious in the ledger that a human, not an upstream, made this event.
-_ACTION_SOURCE = "card-action"
+# The synthetic source a press is recorded under is `_ACTION_SOURCE` in store.py:
+# named rather than blank so it is obvious in the ledger that an operator, not an
+# upstream, made this event — and spelled once, because two doors write one (the
+# card's, and the operator's).
+
+# What `POST /actions` will read: a press is a few handles and a sentence, and a
+# body larger than this is not a press.
+_PRESS_MAX_BYTES = 64 * 1024
 
 # The door an absence arrives at. Named rather than borrowed from the silent
 # source, because routing an absence the way that source routes would send it to
@@ -813,6 +821,96 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
         )
         return f"forwarded {kind} to {target}"
 
+    @app.post("/actions")
+    async def operator_press(request: Request, x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        """An operator acted on what a card offered, somewhere other than the card.
+
+        The card's own way back is `POST /card-action` above: a signed token, a
+        claim, and the press FORWARDED as a delivery to whoever owns the action.
+        That path needs a card. A person at a node's console has none, and since
+        2026-11-30 neither does an agent working the queue through the operator's
+        door (docs/agents.md) — both act at the node directly, and until this door
+        the pipe never heard of it: the board's person stage stayed dark on an
+        approval that had run a procedure, and the investigator's console was the
+        only place that said who gave it.
+
+        So this WRITES DOWN a press that has already happened elsewhere. It
+        forwards nothing and delivers nothing — the caller did the act and says
+        how it went (`outcome`), which is what makes this honest: the pipe is
+        told a fact by the component that performed it, at the time, with the
+        answer the node gave. Two rows, as a landed card press leaves: the press
+        ledger row, and the hop in the alert's chain.
+
+        Admin-gated: whoever calls this is vouching for an act and for who did it.
+        `actor` is taken as written, `agent:<name>` included — whether a caller
+        may wear that prefix is the operator's door's to refuse (a person may
+        not give it to themselves), and this door is that door's, not the
+        public's.
+
+        `ref` is any handle the journey left (`/trace/{ref}` reads the same
+        ones). A press about nothing this ledger knows is still a press — it is
+        written without a chain rather than refused — but it becomes no hop,
+        because a hop that quotes nothing is a row on everybody's board about
+        nothing they can open.
+        """
+        _admin_guard(x_admin_token)
+        body = await _capped_body(request, _PRESS_MAX_BYTES)
+        try:
+            payload = json.loads(body or b"{}")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="body is not JSON") from None
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="body is not an object")
+        kind = str(payload.get("kind") or "").strip().lower()
+        if kind not in actions.OPERATOR_KINDS:
+            raise HTTPException(status_code=400, detail=f"kind must be one of {', '.join(actions.OPERATOR_KINDS)}")
+        actor = str(payload.get("actor") or "").strip()
+        outcome = str(payload.get("outcome") or "").strip()
+        if not actor:
+            raise HTTPException(
+                status_code=400, detail="actor is required: who pressed, as the record should name them"
+            )
+        if not outcome:
+            raise HTTPException(
+                status_code=400, detail="outcome is required: what the act did, in the node's own words"
+            )
+        raw_params = payload.get("params")
+        params = raw_params if isinstance(raw_params, dict) else {}
+        now = now_ts()
+        event_id = await app.state.store.resolve_ref(str(payload.get("ref") or ""))
+        # `hr-<id>` of the hop the press is about, which is what a card's token
+        # carries: the chain gathers under it exactly as it does for a card press.
+        correlation = f"hr-{event_id}" if event_id is not None else ""
+        envelope = {
+            "action": {"kind": kind, "params": params},
+            "correlation_id": correlation,
+            "event_id": event_id,
+            "actor": actor,
+            "at": int(now),
+            "outcome": outcome,
+            "reason": str(payload.get("reason") or "")[:600],
+        }
+        about = correlation or str(payload.get("ref") or "")[:200] or "nothing in this ledger"
+        extracted = {
+            "title": f"card action: {kind}",
+            "body": f"{actor} pressed {kind} on {about} — {outcome}",
+            "level": "info",
+            "fields": {"kind": kind, "actor": actor, "outcome": outcome[:200]},
+            "reference": await app.state.store.event_reference(event_id) if event_id is not None else "",
+        }
+        written = await app.state.store.record_press(
+            kind=kind,
+            actor=actor,
+            outcome=outcome,
+            now=now,
+            event_id=event_id,
+            correlation_id=correlation,
+            extracted=extracted,
+            payload_json=json.dumps(envelope, ensure_ascii=False),
+        )
+        logger.info("operator press kind=%s actor=%s about=%s outcome=%s", kind, actor, about or "-", outcome[:80])
+        return {"recorded": True, **written}
+
     # ── read side ─────────────────────────────────────────────────────────
 
     def _read_guard(
@@ -983,20 +1081,32 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
 
     @app.get("/attention", dependencies=[Depends(_read_guard)])
     async def attention(hours: int = 168) -> dict[str, Any]:
-        """When a card reached a person, and when a person pressed one: the two
+        """When a card reached a person, and when a PERSON pressed one: the two
         numbers the weekly page holds against pilot zero. A card is a delivery
         sent on a bridge, the channel a person reads; a press is a row in
         card_actions, the only evidence this service has that a person was
         there. Times and kinds, never who: the page does the arithmetic, and
-        the night in its operator's own time zone."""
+        the night in its operator's own time zone.
+
+        What an AGENT pressed is counted beside, under `agent_presses` and
+        `agents`, and is in neither number above. An agent working the queue
+        presses a dozen cards an hour, and folding those into `presses` would
+        have made the one number the operator asked to see move — "a real
+        person's presses" — for a reason that is not a person."""
         since = now_ts() - max(1, min(hours, 24 * 35)) * 3600
         bridges = {name for name, ch in app.state.config.channels.items() if ch.type == "bridge"}
         pressed = [a for a in await app.state.store.recent_actions(500) if float(a["pressed_at"]) >= since]
+        people = [a for a in pressed if not is_agent(a["actor"])]
+        agents = [a for a in pressed if is_agent(a["actor"])]
         return {
             "since": since,
             "cards": [d["sent_at"] for d in await app.state.store.sent_since(since) if d["channel"] in bridges],
-            "presses": [{"kind": a["kind"], "pressed_at": a["pressed_at"]} for a in pressed],
-            "people": len({a["actor"] for a in pressed if a["actor"]}),
+            "presses": [{"kind": a["kind"], "pressed_at": a["pressed_at"]} for a in people],
+            "people": len({a["actor"] for a in people if a["actor"]}),
+            "agent_presses": [
+                {"kind": a["kind"], "pressed_at": a["pressed_at"], "agent": agent_name(a["actor"])} for a in agents
+            ],
+            "agents": len({agent_name(a["actor"]) for a in agents}),
             "capped": len(pressed) >= 500,
         }
 

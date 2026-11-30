@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One ordering convention across three services, and deviations named on purpose.
+"""One ordering convention across four services, and deviations named on purpose.
 
 Every list a person reads here answers the same question first — what just
 happened — so every list is newest first: the run list, skill history, the review
@@ -32,7 +32,7 @@ import re
 import sys
 from pathlib import Path
 
-SERVICES = ("hookrelay", "hookjudge", "hookprobe")
+SERVICES = ("hookrelay", "hookjudge", "hookprobe", "hookstack")
 
 # The convention. Anything claiming a different order has to be listed below.
 WANTED = "newest first"
@@ -70,6 +70,14 @@ SANCTIONED: dict[str, str] = {
     # between a condition's cards decide how wide its window is, and the FIRST
     # firing held after a recovery card is the one that settles. Chronology is
     # the computation here, not a presentation; no page lists these rows.
+    # The operator's door lists what was HANDED OVER in the order it was handed
+    # over: it is a narrative of one shift ("then this, then this"), read before
+    # the next one starts. The queue itself is ordered by how long each item has
+    # waited, which is a priority and not a deviation from anything.
+    "hookstack/hookstack/store.py:oldest first": (
+        "the hand-overs of a shift read as one narrative forwards; what is waiting is "
+        "ordered by how long it has waited, which is a priority rather than a recency list"
+    ),
     "hookrelay/hookrelay/store.py:oldest first": (
         "the fold stage measures the gaps between a condition's cards and settles the "
         "first held firing; both need arrival order, and no person reads these rows"

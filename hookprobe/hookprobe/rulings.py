@@ -37,6 +37,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from hookprobe.actors import is_agent
 from hookprobe.wire import sign_timestamped
 
 logger = logging.getLogger("hookprobe.rulings")
@@ -160,17 +161,30 @@ def record_local(workdir: Path, filed: list[dict[str, Any]], *, model: str, rule
             handle.write(json.dumps({**row, **author, "model": model, "at": time.time()}, ensure_ascii=False) + "\n")
 
 
-def file_operator_ruling(workdir: Path, *, title: str, verdict: str, why: str, by: str) -> dict[str, Any]:
-    """A PERSON's standing verdict on a condition, recorded locally with its author.
+def author(by: str) -> str:
+    """How a standing verdict's `ruled_by` is written for whoever filed it.
 
-    The identity is `operator|<title>` so `condition_of` reads it exactly like a
+    A person is `operator:<their word for themselves>`; an agent operating this
+    stack (docs/agents.md) is its own actor, `agent:<name>`, which `standing`
+    ranks one rung below a person's. The prefix the operator's door refuses to
+    let a person give themselves is what keeps the two apart here.
+    """
+    name = by.strip() or "console"
+    return name if is_agent(name) else f"{OPERATOR_PREFIX}:{name}"
+
+
+def file_operator_ruling(workdir: Path, *, title: str, verdict: str, why: str, by: str) -> dict[str, Any]:
+    """An OPERATOR's standing verdict on a condition, recorded locally with its author.
+
+    A person's or an agent's — `author(by)` says which, in the prefix. The
+    identity is `operator|<title>` so `condition_of` reads it exactly like a
     patrol's, and `ruled_by` is what `standing` ranks on. Local only, on purpose:
     the judge's `ai_rulings` table holds the model's opinions under the model's
-    name, and a person's does not belong there under one. Returns the row as
+    name, and an operator's does not belong there under one. Returns the row as
     written. Validation is the caller's — this writes what it is handed.
     """
     row = {"identity": f"{OPERATOR_PREFIX}|{title.strip()}", "verdict": verdict, "why": why.strip()[:_WHY_MAX]}
-    record_local(workdir, [row], model="", ruled_by=f"{OPERATOR_PREFIX}:{by.strip() or 'console'}")
+    record_local(workdir, [row], model="", ruled_by=author(by))
     return row
 
 
@@ -183,12 +197,22 @@ def standing(workdir: Path, title: str, *, ttl_days: int) -> dict[str, Any] | No
     nothing has refiled is a verdict whose evidence nobody has looked at
     lately, and the gate must not keep citing it.
 
-    One exception to latest-wins, and it is the whole reason a person can file
-    one: a ruling with `ruled_by` under `operator` outranks every inferred one
-    for the same condition WHILE IT IS CURRENT. Without that, the Thursday
-    patrol's refile would overwrite a decision with an inference and the
-    person would never learn why the gate stopped listening. Past its TTL the
-    person's ruling lapses like any other and the newest current row answers.
+    Exceptions to latest-wins, and they are the whole reason an operator can
+    file one. In order of who outranks whom, while each is still current:
+
+      a PERSON — `ruled_by` under `operator` — outranks every other ruling for
+        the same condition. Without that, the Thursday patrol's refile would
+        overwrite a decision with an inference and the person would never learn
+        why the gate stopped listening.
+
+      an AGENT — `ruled_by` under `agent:`, since 2026-11-30 (docs/agents.md) —
+        outranks every inferred one and yields to a person's. An agent's verdict
+        is an operator's: it beats the model reading its own case files, and a
+        person's is the last word.
+
+      the newest ruling of any kind, which is what everything falls back to.
+
+    Past its TTL a ruling lapses like any other and the next one answers.
     """
     if ttl_days <= 0 or not title.strip():
         return None
@@ -200,6 +224,7 @@ def standing(workdir: Path, title: str, *, ttl_days: int) -> dict[str, Any] | No
     wanted = title.strip()
     newest: dict[str, Any] | None = None
     newest_operator: dict[str, Any] | None = None
+    newest_agent: dict[str, Any] | None = None
     for line in lines:
         try:
             row = json.loads(line)
@@ -209,14 +234,20 @@ def standing(workdir: Path, title: str, *, ttl_days: int) -> dict[str, Any] | No
             continue
         if str(row.get("verdict") or "") not in VERDICTS:
             continue
-        if newest is None or float(row.get("at") or 0) >= float(newest.get("at") or 0):
+        at = float(row.get("at") or 0)
+        ruled_by = str(row.get("ruled_by") or "")
+        if newest is None or at >= float(newest.get("at") or 0):
             newest = row
-        if str(row.get("ruled_by") or "").startswith(OPERATOR_PREFIX) and (
-            newest_operator is None or float(row.get("at") or 0) >= float(newest_operator.get("at") or 0)
+        # `elif`: an actor is one or the other, and a row that somehow carried
+        # both prefixes is a person's, the safer of the two to obey.
+        if ruled_by.startswith(OPERATOR_PREFIX) and (
+            newest_operator is None or at >= float(newest_operator.get("at") or 0)
         ):
             newest_operator = row
+        elif is_agent(ruled_by) and (newest_agent is None or at >= float(newest_agent.get("at") or 0)):
+            newest_agent = row
     horizon = time.time() - ttl_days * 86400
-    for candidate in (newest_operator, newest):
+    for candidate in (newest_operator, newest_agent, newest):
         if candidate is not None and float(candidate.get("at") or 0) >= horizon:
             return candidate
     return None

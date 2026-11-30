@@ -101,7 +101,11 @@ def render(record: dict, runs: dict[str, dict | None]) -> str:
         "",
         f"- **Origin**: `{origin.get('source')}` at {_when(origin.get('received_at'))}, level `{origin.get('level')}`",
         f"- **Hops**: {totals.get('hops')} · **Cost**: {_money(totals.get('cost_usd'))} · "
-        f"**Human actions**: {totals.get('human_actions')} · **End to end**: {round(float(totals.get('span_seconds') or 0))} s",
+        f"**Human actions**: {totals.get('human_actions')}"
+        # Said only when true, like every other qualifier on this line: a record
+        # from before agents could press has no count to print.
+        + (f" · **Agent actions**: {totals.get('agent_actions')}" if totals.get("agent_actions") else "")
+        + f" · **End to end**: {round(float(totals.get('span_seconds') or 0))} s",
         f"- **Record generated**: {_when(record.get('generated_at'))}; bodies appear as sha256 + size — the bytes are under the pipe's `/trace`",
         "",
         "## Timeline",
@@ -126,6 +130,12 @@ def render(record: dict, runs: dict[str, dict | None]) -> str:
             f"{(str(pl.get('bytes')) + ' B `' + str(pl.get('sha256'))[:12] + '`') if pl else ''} | {dl} |"
         )
     human = record.get("human_actions") or []
+    # Since 2026-11-30 the pipe keeps what AGENTS pressed in its own list beside
+    # the people's, and this document keeps them apart for the same reason: a
+    # reader asking "which person approved this" must not be answered with an
+    # agent's name. A record from a pipe that predates the split has no such
+    # list, which reads — correctly — as no agent having pressed.
+    agents = record.get("agent_actions") or []
     out += ["", "## What a person did", ""]
     if human:
         out += ["| +s | action | outcome | actor |", "| ---: | --- | --- | --- |"]
@@ -133,8 +143,17 @@ def render(record: dict, runs: dict[str, dict | None]) -> str:
             f"| {round(float(a.get('pressed_at') or 0) - t0)} | {a.get('kind')} | {a.get('outcome') or ''} | `{a.get('actor') or ''}` |"
             for a in human
         ]
-    else:
+    elif not agents:
         out.append("Nobody pressed anything on this operation.")
+    else:
+        out.append("No person pressed anything on this operation.")
+    if agents:
+        out += ["", "## What agents did", ""]
+        out += ["| +s | action | outcome | agent |", "| ---: | --- | --- | --- |"]
+        out += [
+            f"| {round(float(a.get('pressed_at') or 0) - t0)} | {a.get('kind')} | {a.get('outcome') or ''} | `{a.get('actor') or ''}` |"
+            for a in agents
+        ]
     out += ["", "## What the investigator did", ""]
     any_run = False
     by_run: dict[str, list[int]] = {}

@@ -21,8 +21,11 @@ run.
 
 | claim | stated in | artefact that backs it | class |
 | --- | --- | --- | --- |
-| hookrelay stays at or under 6,700 source lines | `hookrelay/README.md` | `scripts/assert_weight.py` | Reproducible |
-| hookjudge stays at or under 3,700 source lines | `hookjudge/README.md` | `scripts/assert_weight.py` | Reproducible |
+| hookrelay stays at or under 7,000 source lines | `hookrelay/README.md` | `scripts/assert_weight.py` | Reproducible |
+| hookjudge stays at or under 4,000 source lines | `hookjudge/README.md` | `scripts/assert_weight.py` | Reproducible |
+| hookstack stays at or under 4,750 source lines | `hookstack/README.md` | `scripts/assert_weight.py` | Reproducible |
+| an agent's write is checked before it is done, and a person's word is the last one at the door | `docs/agents.md` | `hookstack/tests/test_writes.py` | Reproducible |
+| what an agent hands over is a card the pipe routes to people, on the chain of the alert | `hookrelay/README.md` | `hookrelay/tests/test_operator_door.py` | Reproducible |
 | every route, knob and containment row is written up or named as deliberately not | `docs/containment.md`, `*/docs/reference.md` | `scripts/assert_docs.py` | Reproducible |
 | the three boards share one design language | the service pages | `scripts/assert_design.py` | Reproducible |
 | a replayed signed request cannot buy a second verdict | `docs/containment.md` | `hookrelay/tests/test_signature_replay.py` | Reproducible |
@@ -32,6 +35,7 @@ run.
 | **the first real write happened 2026-09-30** | `README.md`, `docs/deployments.md#the-first-real-write` | the work deployment's run records and audit log | Reported |
 | **`kubectl` was absent from the work image for ten days** | `docs/containment.md`, `.agents/notes/` | the release job history and the two nodes' posture records | Reported |
 | **one HTTP POST from inside a probe reached the chat MCP port** | `deploy/sidecars/gate.py` docstring | the measurement on the work deployment, 2026-09-30 | Reported |
+| **the operator's door carries an agent from shadow to a person's attention** | `docs/agents.md`, `OVERVIEW.md` | `bash scripts/stack-smoke.sh` — its last section. Reproducible, but it needs Docker and is not run by `reproduce_claims.py`; CI's `ci-stack` runs it on every pull request | Reproducible, not in the script |
 
 ## Why the split is the point
 

@@ -47,6 +47,7 @@ from hookprobe import (
     run_rulings,
     suggestions,
 )
+from hookprobe.actors import is_agent
 from hookprobe.distill import CASES_MARKER, slug
 from hookprobe.engine import EngineResult, price_tokens, transient, transient_kind, unreachable
 from hookprobe.notify import ReturnDelivery
@@ -1012,12 +1013,13 @@ class RunService:
         cutoff = time.time() - self._settings.budget_window_hours * 3600
         return self._store.cache_since(cutoff)
 
-    def window_rulings(self) -> tuple[int, int, int, int]:
-        """(investigations, useful, useless, of those inferred) over the window.
+    def window_rulings(self) -> tuple[int, int, int, int, int]:
+        """(investigations, useful, useless, of those inferred, of those an agent ruled) over the window.
 
-        The fourth number is not decoration: a patrol can infer verdicts, and a
-        worth figure quoted at somebody deciding whether to pay must not be the
-        model's own opinion of itself presented as a person's.
+        The fourth and fifth numbers are not decoration: a patrol can infer
+        verdicts and, since 2026-11-30, an operator agent can rule on a run
+        (docs/agents.md) — and a worth figure quoted at somebody deciding whether
+        to pay must not be a model's opinion of itself presented as a person's.
         """
         cutoff = time.time() - self._settings.budget_window_hours * 3600
         return self._store.rulings_since(cutoff)
@@ -1032,9 +1034,13 @@ class RunService:
         a model per alert?" — with a dollar figure and no answer. This is the
         other half of that figure. No property of a report says whether it found
         the cause, so the verdict comes from outside it: a person pressing a card
-        button, a person clearing a backlog through the bulk door, or a patrol
-        inferring it from the run's own evidence — `actor` says which, and a
-        `patrol:` prefix is what keeps an inference out of the human count.
+        button, a person clearing a backlog through the bulk door, an operator
+        agent working the queue (docs/agents.md), or a patrol inferring it from
+        the run's own evidence — `actor` says which, and the prefixes are what
+        keep the last two out of the human count: `patrol:` for an inference,
+        `agent:<name>` for an agent. An agent's ruling is an operator's answer
+        and stands like one — it is recorded, and it can withdraw a runbook — it
+        is simply never read as a person's.
 
         An empty `ruling` CLEARS one, which the bulk door needs and the card path
         never asks for: undoing a mistaken verdict has to be possible, or the
@@ -1048,6 +1054,18 @@ class RunService:
         run = self._store.get(session_key)
         if run is None:
             raise LookupError("session not found")
+        # A person's word is the last one, whoever asks after it. The operator's
+        # door answers before it comes here; this is the same rule held by the
+        # service itself, for a caller that reaches the door without it. An
+        # unnamed ruling is a person's: it is what every ruling was before an
+        # agent could give one.
+        if (
+            is_agent(actor)
+            and run.ruling
+            and not run.ruled_by.startswith(INFERRED_BY_PREFIX)
+            and not is_agent(run.ruled_by)
+        ):
+            raise PermissionError("a person already ruled this investigation: an agent's ruling does not cover it")
         run.ruling = ruling
         run.ruled_at = time.time() if ruling else None
         run.ruled_by = actor[:120] if ruling else ""
@@ -1652,7 +1670,7 @@ class RunService:
             result.cost_usd,
         )
 
-    def accept_suggestion(self, suggestion_id: str) -> dict[str, Any] | None:
+    def accept_suggestion(self, suggestion_id: str, *, actor: str = "") -> dict[str, Any] | None:
         """Accept one queued memory line. None if it is already resolved or gone.
 
         A service method rather than the door reaching into settings, for the
@@ -1664,7 +1682,7 @@ class RunService:
         the one way such a line reaches standing instruction, and it needs a
         person. The card removes the login, not the person.
         """
-        return suggestions.resolve(self._settings.workdir, suggestion_id, accept=True)
+        return suggestions.resolve(self._settings.workdir, suggestion_id, accept=True, actor=actor)
 
     def approve_remediation(
         self, proposal_id: str, note: str = "", actor: str = "", read_hash: str = ""
@@ -1971,8 +1989,11 @@ class RunService:
                 told += 1
         return told
 
-    def reject_remediation(self, proposal_id: str) -> dict[str, Any]:
-        row = remediation.reject(self._settings.workdir, proposal_id)
+    def reject_remediation(self, proposal_id: str, *, actor: str = "") -> dict[str, Any]:
+        """Refuse a parked proposal, and say who did — the same `actor` the
+        approval above records, for the same reason: the row exists to answer
+        who decided what."""
+        row = remediation.reject(self._settings.workdir, proposal_id, actor=actor)
         self._board_changed()
         return row
 

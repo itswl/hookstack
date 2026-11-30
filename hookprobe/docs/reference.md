@@ -132,7 +132,7 @@ the next run, and `scripts/gen_reference.py --check` will say so.
 | GET | `/v1/posture` | What the credentials could do when this runner started, measured against the declared posture — the record behind "this ran read-only" |
 | GET | `/v1/remediations` | Open remediation proposals, newest first, each saying whether it is still runnable |
 | POST | `/v1/remediations/{proposal_id}/approve` | The one click that makes anything run |
-| POST | `/v1/remediations/{proposal_id}/reject` | Refuse a parked proposal; it keeps its file, marked rejected |
+| POST | `/v1/remediations/{proposal_id}/reject` | Refuse a parked proposal; it keeps its file, marked rejected — and, like the approve beside it, saying who refused ({by: ...}; absent leaves the row as it has always read) |
 | POST | `/v1/rulings` | A person rules on a CONDITION — is this alert worth investigating again |
 | GET | `/v1/runs` | Finished runs, newest first |
 | POST | `/v1/runs/rulings` | File verdicts on several investigations at once — was this RUN worth it |

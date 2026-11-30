@@ -2,6 +2,7 @@
 
     POST /events    the pipe's normalized event. Answers 202 immediately.
     POST /feedback  a human pressed a button on a card. Answers 202.
+    POST /judgements/{id}/ruling   the same ruling by id, by an operator (read token as write)
     GET  /status    the ledger: verdicts, routes, cost, attention, return state
     GET  /metrics   Prometheus text
     GET  /healthz
@@ -31,11 +32,13 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from hookjudge.actors import is_agent
 from hookjudge.alarm import SelfAlarm
 from hookjudge.contract import (
     ACTION_KINDS,
     ACTION_SILENCE,
     ACTION_USEFUL,
+    ACTION_USELESS,
     IMPORTANCE,
     Incoming,
     Outgoing,
@@ -49,6 +52,37 @@ from hookjudge.store import Store, now_ts
 logger = logging.getLogger("hookjudge.app")
 
 _BACKOFF_SECONDS = (5, 30, 120, 600, 1800)
+
+
+def _wake_ruling(row: Any, alert: dict[str, Any], *, agent: bool) -> str:
+    """One eval row for a ruling on the wake axis — a person's press or an agent's.
+
+    The same shape for both, and `reviewed: false` for both: this axis only (a
+    ruling says nothing about severity), and nobody has confirmed it. The ids
+    differ because the two can stand on one judgement — a person and an agent
+    each ruled — and two rows with one id would overwrite each other in whatever
+    collects them.
+    """
+    mattered = str(row["agent_mattered"] if agent else row["mattered"])
+    pressed = "useful" if mattered == "yes" else "useless"
+    said = row["wake_someone"] or "nothing"
+    if agent:
+        prefix, who = "agent", f"an agent ruled {pressed} ({row['agent_mattered_actor']})"
+        tail = "Confirm before scoring — an agent's ruling is evidence nobody has confirmed"
+    else:
+        prefix, who = "interrupt", f"a person pressed {pressed}"
+        tail = "Confirm before scoring — a tap in a chat window is a strong hint, not a review"
+    return json.dumps(
+        {
+            "id": f"{prefix}-{row['id']}",
+            "seen": 1,
+            "alert": alert,
+            "expect": {"wake": [mattered]},
+            "reviewed": False,
+            "note": f"{who}; judge said wake={said}, importance={row['importance']}. {tail}",
+        },
+        ensure_ascii=False,
+    )
 
 
 def constant_time_eq(expected: str, provided: str | None) -> bool:
@@ -760,6 +794,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="judgement not found")
         return row
 
+    @app.get("/correlations/{correlation_id}/judgement")
+    async def judgement_by_correlation(
+        correlation_id: str,
+        x_read_token: str | None = Header(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        """The newest verdict about one alert, from the handle the pipe gave it.
+
+        A card in a chain carries `hr-<n>` and nothing else, so a person — or an
+        agent working the queue through the operator's door (docs/agents.md) —
+        reading that chain could not reach the verdict to rule on it without
+        scanning the board's newest rows, which is a window and not a lookup.
+        This is the lookup. The alert was judged twice and the newest is the one
+        standing, so the newest is the one answered.
+        """
+        _read_guard(x_read_token, authorization)
+        row = await store.judgement_by_correlation(correlation_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="no judgement carries that correlation id")
+        return row
+
     @app.post("/judgements/{judgement_id}/label")
     async def label_judgement(
         judgement_id: int,
@@ -780,9 +835,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         source = str(payload.get("source") or "operator").strip().lower()
         if source not in ("platform", "judge", "operator"):
             raise HTTPException(status_code=400, detail="source must be platform, judge or operator")
-        if not await store.set_label(judgement_id, importance, source, now_ts()):
+        by = str(payload.get("by") or "").strip()[:120]
+        written = await store.set_label(judgement_id, importance, source, now_ts(), actor=by)
+        if written is None:
+            raise HTTPException(
+                status_code=409, detail="a person already labelled this verdict: an agent's does not cover it"
+            )
+        if not written:
             raise HTTPException(status_code=404, detail="judgement not found")
-        return {"labeled": True, "id": judgement_id, "importance": importance, "source": source}
+        # Said back because it decides what the label is worth: a person's ships
+        # reviewed, an agent's (`by` under `agent:`) ships as unreviewed evidence.
+        return {"labeled": True, "id": judgement_id, "importance": importance, "source": source, "by": by}
+
+    @app.post("/judgements/{judgement_id}/ruling")
+    async def ruling(
+        judgement_id: int,
+        payload: dict[str, Any],
+        x_read_token: str | None = Header(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        """Was this interruption worth it — ruled by name, without a card.
+
+        Until 2026-11-30 the wake axis had exactly one writer: a button on a card,
+        arriving through /feedback with the pipe's signature. An operator working
+        from the board had no way to answer it, and neither did an agent working
+        the queue through the operator's door (docs/agents.md). This is that
+        ruling by the judgement's id, behind the same token as the label beside
+        it — an annotation on history, not a mutation of behaviour, and a WRITE,
+        so an empty token disables it.
+
+        `{ruling: "useful" | "useless", by: "<who>"}`. `by` decides the ledger
+        it lands in: a person's in `mattered`, an agent's (`agent:<name>`) in
+        `agent_mattered`, where `ruled` never counts it. The answer says which.
+        A person pressing afterwards is the last word, and nothing is erased to
+        make room for it.
+        """
+        _write_guard(x_read_token, authorization)
+        wanted = str(payload.get("ruling") or "").strip().lower()
+        if wanted not in (ACTION_USEFUL, ACTION_USELESS):
+            raise HTTPException(status_code=400, detail=f"ruling must be {ACTION_USEFUL} or {ACTION_USELESS}")
+        by = str(payload.get("by") or "").strip()[:120]
+        ruling = await store.ruling(
+            judgement_id, mattered="yes" if wanted == ACTION_USEFUL else "no", at=now_ts(), actor=by
+        )
+        if ruling is None:
+            raise HTTPException(status_code=404, detail="judgement not found")
+        return {"recorded": ruling["applied"], "ruling": wanted, **ruling}
 
     @app.get("/labels/export")
     async def export_labels(
@@ -825,6 +923,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lines = []
         for row in await store.labeled():
             _, alert = alert_of(row)
+            # An AGENT's label is evidence, not a review. It is the same
+            # annotation on the same row — the board's review queue is settled
+            # either way — but the deploy gate is scored on reviewed rows, and a
+            # reviewed row is one a person confirmed. An agent's label ships the
+            # way a button press does: for a person to confirm before scoring.
+            by_agent = is_agent(row.get("label_actor"))
+            who = f" by {row['label_actor']}" if row.get("label_actor") else ""
             lines.append(
                 json.dumps(
                     {
@@ -832,38 +937,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         "seen": 1,
                         "alert": alert,
                         "expect": {"importance": row["label_importance"], "event_type": row["event_type"]},
-                        "reviewed": True,
+                        "reviewed": not by_agent,
                         "note": (
-                            f"ledger ruling ({row['label_source']}): platform said {row['level']}, "
+                            f"ledger ruling ({row['label_source']}){who}: platform said {row['level']}, "
                             f"judge said {row['importance']}"
+                        )
+                        + (
+                            ". Confirm before scoring — an agent's label is a strong hint, not a review"
+                            if by_agent
+                            else ""
                         ),
                     },
                     ensure_ascii=False,
                 )
             )
+        for row in await store.interrupt_agent_ruled():
+            lines.append(_wake_ruling(row, alert_of(row)[1], agent=True))
         for row in await store.interrupt_ruled():
-            _, alert = alert_of(row)
-            pressed = "useful" if row["mattered"] == "yes" else "useless"
-            said = row["wake_someone"] or "nothing"
-            lines.append(
-                json.dumps(
-                    {
-                        "id": f"interrupt-{row['id']}",
-                        "seen": 1,
-                        "alert": alert,
-                        # This axis only. A tap says nothing about severity, and
-                        # an empty importance would read as an expectation of "".
-                        "expect": {"wake": [row["mattered"]]},
-                        "reviewed": False,
-                        "note": (
-                            f"button ruling: a person pressed {pressed}; judge said wake={said}, "
-                            f"importance={row['importance']}. Confirm before scoring — a tap in a chat "
-                            f"window is a strong hint, not a review"
-                        ),
-                    },
-                    ensure_ascii=False,
-                )
-            )
+            lines.append(_wake_ruling(row, alert_of(row)[1], agent=False))
         return PlainTextResponse("\n".join(lines) + ("\n" if lines else ""), media_type="application/x-ndjson")
 
     @app.get("/metrics", response_class=PlainTextResponse)

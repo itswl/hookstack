@@ -12,6 +12,10 @@ between them. So the shared parts are copied **verbatim** between the pages,
 and `scripts/assert_design.py` compares them byte for byte in `ci-stack` and
 in `scripts/stack-smoke.sh`. A red design check is the contract talking.
 
+The operator's door (`hookstack/`) serves a fourth page — a list, not a board:
+server-rendered, with no script and nothing that polls. It is not held to
+these blocks, and borrows only the palette.
+
 ## The shared blocks
 
 Twelve delimited regions, identical in all three files:

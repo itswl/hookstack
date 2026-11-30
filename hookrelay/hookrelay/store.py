@@ -13,11 +13,13 @@ import hashlib
 import json
 import logging
 import time
+import uuid
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import aiosqlite
 
+from hookrelay.actors import is_agent
 from hookrelay.timeline import minted_work_id
 
 logger = logging.getLogger("hookrelay.store")
@@ -105,7 +107,13 @@ CREATE TABLE IF NOT EXISTS silences (
     created_at REAL NOT NULL
 );
 
--- Every card button a human actually pressed. Two jobs in one table:
+-- Every press on a card's offer, whoever pressed. Until 2026-11-30 that was a
+-- human on a card; an agent that operates this stack presses the same offers
+-- through the operator's door (docs/agents.md), and `actor` says which: a person
+-- is an opaque IM user id, an agent is `agent:<name>` (hookrelay/actors.py). Every
+-- reader that means "a person" — the cold-alert sweep, /attention — leaves that
+-- prefix out, so those numbers still count people.
+-- Two jobs in one table:
 --   single use — `jti` is UNIQUE, so the second press of a button that spends
 --     money (a follow-up turn, an approved command) is refused by identity
 --     rather than by guessing. A card forwarded into a group chat is a token in
@@ -152,6 +160,13 @@ CREATE TABLE IF NOT EXISTS pending_signatures (
     expires_at REAL NOT NULL
 );
 """
+
+
+# The synthetic source every press is recorded under. app.py names it for the
+# card path; the store names it for the path that writes one itself
+# (record_press), and one spelling in each would be a press the board draws and
+# the sweep cannot find.
+_ACTION_SOURCE = "card-action"
 
 
 def button_labels(sent_body: Any) -> list[str]:
@@ -312,6 +327,23 @@ class Transaction:
             "UPDATE events SET fields_json = ? WHERE id = ?", (json.dumps(fields, ensure_ascii=False), event_id)
         )
         return True
+
+    async def press(
+        self,
+        jti: str,
+        kind: str,
+        event_id: int | None,
+        correlation_id: str,
+        actor: str,
+        outcome: str,
+        now: float,
+    ) -> None:
+        """One card_actions row, with its outcome known at the write (see Store.record_press)."""
+        await self._db.execute(
+            "INSERT INTO card_actions (jti, kind, event_id, correlation_id, actor, outcome, pressed_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (jti, kind, event_id, correlation_id, actor[:120], outcome[:200], now),
+        )
 
     async def enqueue_deliveries(self, event_id: int, channels: list[str], now: float) -> None:
         """Every channel this event routed to, in one statement.
@@ -865,15 +897,20 @@ class Store:
             return cursor.rowcount > 0
 
     async def cold_events(self, *, before: float, levels: tuple[str, ...], limit: int = 50) -> list[dict[str, Any]]:
-        """Alerts that were delivered, nobody touched, and have gone cold.
+        """Alerts that were delivered, no PERSON touched, and have gone cold.
 
         Three conditions, and each one is load-bearing:
 
           delivered — an event whose deliveries never left is not unacknowledged,
             it is undelivered, and the dead-letter alarm already owns that story.
-          untouched — no row in card_actions for it. That ledger is the only
-            evidence this service has that a person was there, which is why this
-            question could not be asked before the buttons existed.
+          untouched — no row in card_actions for it, by a person. That ledger is
+            the only evidence this service has that a person was there, which is
+            why this question could not be asked before the buttons existed. A
+            press by an agent (`actor` under `agent:`, since 2026-11-30) does not
+            count: the sweep exists for the alert that lands at 3am and nobody
+            wakes for, and an agent ruling on it says nothing about whether a
+            person heard. People are escalated to exactly as they were before an
+            agent could press.
           not escalated — `escalated_at` is stamped when the second delivery is
             enqueued, so a cold alert escalates once and not once per tick.
 
@@ -893,8 +930,8 @@ class Store:
             "   AND e.correlation_id IS NULL"
             "   AND e.escalated_at IS NULL"
             "   AND EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.status = 'sent')"
-            "   AND NOT EXISTS (SELECT 1 FROM card_actions a WHERE a.event_id = e.id"
-            "                     OR a.correlation_id = 'hr-' || e.id)"
+            "   AND NOT EXISTS (SELECT 1 FROM card_actions a WHERE (a.event_id = e.id"
+            "                     OR a.correlation_id = 'hr-' || e.id) AND a.actor NOT LIKE 'agent:%')"
             f"{clause}"  # nosec B608 — placeholders only; the fragment is built from the tuple's length
             " ORDER BY e.id LIMIT ?",
             tuple(params),
@@ -975,6 +1012,53 @@ class Store:
         """What the press achieved, for the timeline and for a dispute later."""
         async with self._write():
             await self.db.execute("UPDATE card_actions SET outcome = ? WHERE jti = ?", (outcome[:200], jti))
+
+    async def record_press(
+        self,
+        *,
+        kind: str,
+        actor: str,
+        outcome: str,
+        now: float,
+        event_id: int | None = None,
+        correlation_id: str = "",
+        extracted: dict[str, Any],
+        payload_json: str = "{}",
+    ) -> dict[str, Any]:
+        """A press that happened somewhere other than a card, written down whole.
+
+        The card path (`app.card_action`) claims a token and then FORWARDS the
+        press as a delivery, so the node that owns the action does it and the
+        outbox carries the retry. This is the other half: an operator who acted at
+        the node directly — a person at a console, an agent through the operator's
+        door (docs/agents.md) — and the pipe is told what was done. Nothing is
+        forwarded and nothing is delivered; what is written is the two rows a card
+        press leaves behind once it has landed: the `card_actions` row, which is
+        what "did anybody touch this" reads, and the hop in the alert's chain,
+        which is what the board's person stage reads.
+
+        One transaction for both, for the reason `record_event` is one: a press
+        the sweep can see and the board cannot is two readers disagreeing about
+        one fact. `jti` is fresh on every call, so nothing here is single-use —
+        the node's own state is what refuses a second approve, not this ledger.
+
+        A press about no event this ledger knows (`event_id` None) is still the
+        press-ledger row and no hop: a hop that quotes nothing is a row on
+        everybody's board that opens onto nothing. Returns the press's `jti` and
+        the id of the hop it became, or None.
+        """
+        jti = uuid.uuid4().hex[:16]
+        hop: int | None = None
+        async with self.transaction() as tx:
+            await tx.press(jti, kind, event_id, correlation_id, actor, outcome, now)
+            if event_id is not None:
+                hop = await tx.insert_event(
+                    _ACTION_SOURCE, f"card-action:{jti}", extracted, payload_json, now, correlation_id or None
+                )
+                await tx.insert_decision(
+                    hop, "routed", None, [], [{"gate": "card-action", "kind": kind, "recorded": True}]
+                )
+        return {"jti": jti, "event_id": event_id, "hop_id": hop}
 
     # ── inbound signatures ────────────────────────────────────────────────
 
@@ -1188,16 +1272,21 @@ class Store:
                 item["latency_seconds"] = round(float(item["received_at"]) - float(origin["received_at"]), 3)
         # And what a PERSON did about it, anywhere in the group. The machine
         # half of this timeline was always here; a morning review opens with
-        # the other half.
+        # the other half. What an AGENT did is the other list: the same rows of
+        # the same ledger, apart because `human_actions` is a contract every
+        # reader of it has relied on to mean people — the worth figures, the
+        # morning card, the audit record.
         marks = ", ".join("?" for _ in group_ids)
         cursor = await self.read.execute(
             "SELECT kind, actor, outcome, pressed_at FROM card_actions "
             f"WHERE correlation_id IN ({marks}, {marks}) OR event_id IN ({marks}) ORDER BY pressed_at",  # nosec B608
             [f"hr-{i}" for i in group_ids] + [str(i) for i in group_ids] + group_ids,
         )
-        human = [dict(row) for row in await cursor.fetchall()]
-        for act in human:
+        presses = [dict(row) for row in await cursor.fetchall()]
+        for act in presses:
             act["latency_seconds"] = round(float(act["pressed_at"]) - float(origin["received_at"]), 3)
+        human = [act for act in presses if not is_agent(act.get("actor"))]
+        operated = [act for act in presses if is_agent(act.get("actor"))]
         # And what the condition did AFTERWARDS, which is what every verdict on
         # a fix is measured against: a recovery the source stated (the
         # investigator's "held", the judge's pair) and a re-fire of the same
@@ -1231,6 +1320,8 @@ class Store:
             "origin": origin,
             "returns": [r for r in returns if r is not None],
             "human_actions": human,
+            # What agents pressed, oldest first. Beside `human_actions`, never in it.
+            "agent_actions": operated,
             "recoveries": recoveries,
             "refires": refires,
         }
@@ -1305,16 +1396,22 @@ class Store:
         for h in hops:
             with contextlib.suppress(TypeError, ValueError):
                 cost += float(h["fields"].get("cost_usd") or 0)
-        last_at = max([float(h["received_at"]) for h in hops] + [float(a["pressed_at"]) for a in trip["human_actions"]])
+        pressed_at = [float(a["pressed_at"]) for a in trip["human_actions"] + trip["agent_actions"]]
+        last_at = max([float(h["received_at"]) for h in hops] + pressed_at)
         return {
             "operation": origin["id"],
             "generated_at": round(time.time(), 3),
             "hops": hops,
             "human_actions": trip["human_actions"],
+            # Kept apart for the reason `round_trip` splits them: an auditor
+            # asking "which person" and one asking "which agent" are asking two
+            # questions of one press ledger.
+            "agent_actions": trip["agent_actions"],
             "totals": {
                 "hops": len(hops),
                 "cost_usd": round(cost, 6),
                 "human_actions": len(trip["human_actions"]),
+                "agent_actions": len(trip["agent_actions"]),
                 "span_seconds": round(last_at - float(origin["received_at"]), 3),
             },
         }

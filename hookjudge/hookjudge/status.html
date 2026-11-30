@@ -863,6 +863,9 @@
   "ret.skipped": "not sent: this deployment keeps its verdicts in the ledger only",
   "ruled.useful": "ruled worth it",
   "ruled.useless": "ruled not worth it",
+  "ruled.by": " · by {who}",
+  "ruled.agent.yes": " · an agent, {who}, ruled it worth it (not counted)",
+  "ruled.agent.no": " · an agent, {who}, ruled it not worth it (not counted)",
   "row.burst": "burst",
   "hero.dead.one": "1 verdict never reached the pipe",
   "hero.dead.other": "{n} verdicts never reached the pipe",
@@ -891,6 +894,7 @@
   "tile.mattered": "Ruled worth it",
   "tile.mattered.hint": "of {n} a person ruled on",
   "tile.mattered.none": "nobody has ruled yet",
+  "tile.mattered.agents": " · agents ruled {n} (not counted)",
   "banner.dead.one": "1 verdict gave up on its way back to the pipe. With HOOKJUDGE_ALARM_URL set, the self-alarm went around the pipe.",
   "banner.dead.other": "{n} verdicts gave up on their way back to the pipe. With HOOKJUDGE_ALARM_URL set, the self-alarm went around the pipe.",
   "banner.queued.one": "1 verdict is still retrying its way back to the pipe.",
@@ -1061,6 +1065,9 @@
   "ret.skipped": "未回送：这个部署只把裁决留在账本里",
   "ruled.useful": "有人说值得",
   "ruled.useless": "有人说不值得",
+  "ruled.by": " · {who} 说的",
+  "ruled.agent.yes": " · 代理 {who} 说值得（不计入）",
+  "ruled.agent.no": " · 代理 {who} 说不值得（不计入）",
   "row.burst": "同一波",
   "hero.dead.one": "有 1 条判定没送回管道",
   "hero.dead.other": "有 {n} 条判定没送回管道",
@@ -1089,6 +1096,7 @@
   "tile.mattered": "有人说值得",
   "tile.mattered.hint": "共 {n} 条有人裁定",
   "tile.mattered.none": "还没人裁定过",
+  "tile.mattered.agents": " · 代理裁定 {n} 条（不计入）",
   "banner.dead.one": "有 1 条判定在送回管道的路上放弃了。设置了 HOOKJUDGE_ALARM_URL 的话，自报警已经绕开管道发出。",
   "banner.dead.other": "有 {n} 条判定在送回管道的路上放弃了。设置了 HOOKJUDGE_ALARM_URL 的话，自报警已经绕开管道发出。",
   "banner.queued.one": "有 1 条判定还在重试送回管道。",
@@ -1669,7 +1677,13 @@
     return st === "sent" || st === "skipped" ? "" : st === "queued" ? t("ret.queued") : st === "dead" ? t("ret.dead") : st;
   }
   function ruledWord(r) {
-    return r.mattered === "yes" ? t("ruled.useful") : r.mattered === "no" ? t("ruled.useless") : "";
+    // Who answered, because since 2026-11-30 an agent can: a person's word
+    // first, an agent's beside it, and never one in the other's place.
+    var out = r.mattered === "yes" ? t("ruled.useful") : r.mattered === "no" ? t("ruled.useless") : "";
+    if (out && r.mattered_actor) out += t("ruled.by", { who: String(r.mattered_actor) });
+    if (r.agent_mattered === "yes" || r.agent_mattered === "no")
+      out += t(r.agent_mattered === "yes" ? "ruled.agent.yes" : "ruled.agent.no", { who: String(r.agent_mattered_actor || "?") });
+    return out;
   }
   // `dated`: a list without day headers (the board's latest six) says the day
   // on the row itself.
@@ -1731,7 +1745,7 @@
       tile("dead", esc(dead), "bad", dead > 0, queued ? t("tile.dead.queued", { n: queued }) : t("tile.dead.hint"), dead ? "verdicts:dead" : "") +
       tile("agree", agree, "info", false, ag.compared ? t("tile.agree.hint", { n: ag.compared }) : t("tile.agree.none"), "review") +
       tile("repeats", at.interruptions == null ? "–" : esc(at.repeats || 0), "warn", Number(at.repeats) > 0, at.interruptions == null ? t("tile.none") : t("tile.repeats.hint", { n: at.interruptions }), "noisy") +
-      tile("mattered", at.ruled ? esc(at.mattered || 0) : "–", "ok", false, at.ruled ? t("tile.mattered.hint", { n: at.ruled }) : t("tile.mattered.none"), "");
+      tile("mattered", at.ruled ? esc(at.mattered || 0) : "–", "ok", false, (at.ruled ? t("tile.mattered.hint", { n: at.ruled }) : t("tile.mattered.none")) + ((at.agent_ruled && (at.agent_ruled.yes || at.agent_ruled.no)) ? esc(t("tile.mattered.agents", { n: (at.agent_ruled.yes || 0) + (at.agent_ruled.no || 0) })) : ""), "");
     $("#banners").innerHTML = bannersHtml(dead, queued);
     $("#noisy").innerHTML = noisyHtml(at.noisiest || []);
     var latest = S.core.recent.slice(0, 6);

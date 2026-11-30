@@ -8,13 +8,16 @@
 
 **Put agents on your production signals without handing them the keys.**
 
-A signal comes in: an alert, a chat message, a ticket, a timer. A pipe signs, routes and prices it. An agent investigates it read-only, and proves it is read-only at startup. The report reaches a person as a card they can rule on. Nothing touches production without a signed press.
+A signal comes in: an alert, a chat message, a ticket, a timer. A pipe signs, routes and prices it. An agent investigates it read-only, and proves it is read-only at startup. The report reaches a person as a card they can rule on.
+
+An agent can hold the controls too: one token, one door, each act under its own name and at a rung a person set. A person keeps every path they had — and the last word.
 
 | service | what it does |
 | --- | --- |
 | [`hookrelay`](hookrelay) | **The pipe.** Adapts any webhook, routes it, delivers to chat, and keeps one ledger of every hop. |
 | [`hookjudge`](hookjudge) | **The judge.** Decides cheaply whether a person must act now. Most events never pay for a model. |
 | [`hookprobe`](hookprobe) | **The investigator.** One read-only agent run per event, behind an OpenClaw-compatible HTTP contract. It also runs on its own. |
+| [`hookstack`](hookstack) | **The operator's door.** One token for an agent that operates the stack, a grant at a time — and the leash for the person who decides what that means. |
 
 The investigator is the product. The pipe and the judge are the smallest alerting front end for a team that has none. One deployment is one team: this is not a work-management platform, a multi-tenant SaaS or an agent framework.
 
@@ -33,7 +36,8 @@ The investigator is the product. The pipe and the judge are the smallest alertin
   through the real read-only gate, the report as a card, an approve press running
   two allowlisted commands, the alert resolved. [docs/quickstart.md](docs/quickstart.md)
   has the rest of it — a real model, the boards, the half-day path.
-- **Half a day, for real:** [STACK.md](STACK.md) runs all three from source; [docs/containment.md](docs/containment.md) is the boundary map you read *before* pointing it at a cluster.
+- **Ten minutes: an agent on the controls:** [docs/agents.md](docs/agents.md) — make an agent in shadow, read what it would have done, raise one grant. The door is in `docker compose up` from source; the published quickstart gains it at the next release.
+- **Half a day, for real:** [STACK.md](STACK.md) runs all four from source; [docs/containment.md](docs/containment.md) is the boundary map you read *before* pointing it at a cluster.
 - **What it does, in full:** [docs/what-you-get.md](docs/what-you-get.md).
 
 ![hookprobe's console: a real investigation on GLM-5.3, its conclusion first, what it observed set apart from what it could only infer, and its cost in the header](docs/img/hookprobe-sessions.png)
@@ -49,6 +53,9 @@ upstreams ──► hookrelay ──► hookjudge ──► hookrelay ──► 
                   │
                   └──► hookprobe ──► hookrelay ──► the same channels
                        (critical/high; a rehearsal until it has a model)
+
+an agent ──► hookstack :8400 ──► each service's own doors, a grant at a time
+people ◄── hookrelay /hook/operator ◄── what an agent hands over
 ```
 
 The same pipe also carries an operator's own work signals to a planner and, on a person's press, to a work runner ([two deployment shapes, one codebase](docs/deployments.md)).
@@ -56,16 +63,17 @@ The same pipe also carries an operator's own work signals to a planner and, on a
 ## Read more
 
 - [docs/quickstart.md](docs/quickstart.md): the one page to start from
+- [docs/agents.md](docs/agents.md): agents and people — an agent on the controls, a person with the last word
 - [docs/what-you-get.md](docs/what-you-get.md): the feature list, in full
 - [OVERVIEW.md](OVERVIEW.md): the tour, with every screenshot
 - [STACK.md](STACK.md): run the whole stack locally, step by step
-- [hookrelay](hookrelay/README.md), [hookjudge](hookjudge/README.md), [hookprobe](hookprobe/README.md): each service in depth
+- [hookrelay](hookrelay/README.md), [hookjudge](hookjudge/README.md), [hookprobe](hookprobe/README.md), [hookstack](hookstack/README.md): each service in depth
 - [docs/containment.md](docs/containment.md): the security boundaries
 - [docs/bridge-protocol.md](docs/bridge-protocol.md): how a card reaches a chat platform
 - [CONTRIBUTING.md](CONTRIBUTING.md): gates and workflow
 
 ## Developing
 
-`bash scripts/gate.sh` runs every service's gate plus the stack checks. Read its verdict before you commit. The pipe caps itself at 6,700 source lines and the judge at 3,700; the investigator is uncapped.
+`bash scripts/gate.sh` runs every service's gate plus the stack checks. Read its verdict before you commit. The pipe caps itself at 7,000 source lines, the judge at 4,000 and the operator's door at 4,750; the investigator is uncapped.
 
 MIT licensed.

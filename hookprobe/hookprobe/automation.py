@@ -10,7 +10,9 @@ should move only when both agree:
   read in one place instead of inferring from four scattered switches.
 
   THE RECORD is what a class actually did: every proposal, and every decision a
-  human made about it — approved, dismissed, and later regretted. Graduation to
+human made about it — approved, dismissed, and later regretted. (An operator
+agent's decision is on the record too, counted apart: evidence of what the agent
+does, never of what a human blessed.) Graduation to
   a higher tier is justified by the record, never by an argument, and never by
   an agreement rate. That last exclusion is the whole point: two models agreeing
   measures the instrument, not the truth, so a trust score built on agreement is
@@ -38,6 +40,8 @@ import json
 import time
 from pathlib import Path
 from typing import Any
+
+from hookprobe.actors import is_agent
 
 # Low to high. The index IS the comparison: a class configured `propose` may not
 # `auto_apply`, and asking is `TIERS.index(want) <= TIERS.index(ceiling)`.
@@ -150,20 +154,34 @@ def stats(workdir: Path, cls: str, *, window: int = 50) -> dict[str, Any]:
 
     Counted over PROPOSALS, not over log lines: a proposal and its later
     decision are two lines about one thing, and "how many of the last 50 did a
-    human bless" is the question graduation asks. Decisions are matched back to
+    HUMAN bless" is the question graduation asks. Decisions are matched back to
     their proposal by id, so a decision whose proposal has aged out of the
     window does not distort the rate.
+
+    An operator AGENT's decision (its row carries `actor` under `agent:`, since
+    2026-11-30 — docs/agents.md) is not a human's, so it is none of the three
+    counts and never an argument for a higher tier: `supports()` reads those,
+    and a tier earned on an agent approving its own kind would be the record
+    grading its own homework, which is the one thing this module is for not
+    doing. It is counted, as `by_agents`, and the proposal is not `pending` —
+    somebody did decide. A person's decision afterwards is the human's, as it
+    would have been: the agent's is dropped from the id and the person's kept.
     """
     rows = ledger(workdir, cls)
     proposed = [r for r in rows if r.get("event") in ("proposed", "auto_applied")]
     recent = proposed[-window:]
     ids = {r.get("id") for r in recent}
     decided: dict[str, str] = {}
+    by_agents: set[str] = set()
     for r in rows:
         if r.get("id") in ids and r.get("event") in ("approved", "dismissed", "regretted"):
+            if is_agent(r.get("actor")):
+                by_agents.add(str(r.get("id")))
+                continue
             # Last decision wins: a dismiss later regretted, or an approval later
             # reversed by a sampling review, is what the record should reflect.
             decided[str(r.get("id"))] = str(r.get("event"))
+            by_agents.discard(str(r.get("id")))
     counts = {"proposed": len(recent)}
     for outcome in ("auto_applied", "approved", "dismissed", "regretted"):
         counts[outcome] = 0
@@ -172,7 +190,13 @@ def stats(workdir: Path, cls: str, *, window: int = 50) -> dict[str, Any]:
             counts["auto_applied"] += 1
     for outcome in decided.values():
         counts[outcome] = counts.get(outcome, 0) + 1
-    return {"class": cls, "window": window, **counts, "pending": len(recent) - len(decided)}
+    return {
+        "class": cls,
+        "window": window,
+        **counts,
+        "by_agents": len(by_agents),
+        "pending": len(recent) - len(decided) - len(by_agents),
+    }
 
 
 # Graduation thresholds. Deliberately conservative and deliberately few — a

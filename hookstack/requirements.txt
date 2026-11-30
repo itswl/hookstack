@@ -1,0 +1,16 @@
+# Runtime — four dependencies, the pipe's without its YAML: the door reads no
+# config file. Everything about what an agent may do is a person's decision,
+# kept in the door's own ledger, not a file a container is handed.
+fastapi>=0.165.0
+uvicorn[standard]>=0.54.0
+aiosqlite>=0.22.1
+httpx>=0.29.0
+
+# Test + lint
+pytest>=9.2.0
+pytest-asyncio>=1.5.0
+pytest-cov>=7.1.0
+ruff==0.17.6
+bandit>=1.9.4
+pip-audit>=2.10.1
+mypy>=2.4.1

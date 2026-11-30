@@ -1200,14 +1200,74 @@ async def test_a_ruling_is_idempotent_and_cannot_be_undone_by_a_late_retry(tmp_p
     await store.record(event(title="checkout 5xx", correlation_id="hr-9"), ai_ok(), 5)
 
     first = await store.record_mattered("hr-9", mattered="no", at=100.0)
-    assert first == {"id": 1, "mattered": "no", "applied": True}
-    assert await store.record_mattered("hr-9", mattered="no", at=100.0) == {"id": 1, "mattered": "no", "applied": False}
+    assert first == {"id": 1, "mattered": "no", "applied": True, "ledger": "person"}
+    assert await store.record_mattered("hr-9", mattered="no", at=100.0) == {
+        "id": 1,
+        "mattered": "no",
+        "applied": False,
+        "ledger": "person",
+    }
 
     changed = await store.record_mattered("hr-9", mattered="yes", at=200.0)
     assert changed["applied"] is True and changed["mattered"] == "yes"
     stale = await store.record_mattered("hr-9", mattered="no", at=100.0)
-    assert stale == {"id": 1, "mattered": "yes", "applied": False}
+    assert stale == {"id": 1, "mattered": "yes", "applied": False, "ledger": "person"}
     assert (await store.attention(0.0))["mattered"] == 1
+    await store.close()
+
+
+async def test_an_agents_ruling_lands_in_its_own_ledger_and_never_moves_a_persons(tmp_path):
+    """An agent operating this stack rules an interruption the way a person's
+    button does — and the answer is not the same evidence. `mattered` is the one
+    field here that means a person said so; an agent's actor (`agent:<name>`)
+    is written beside it, `ruled` does not count it, and a person ruling
+    afterwards is the last word without erasing the agent's answer: the two stand
+    side by side on the row, which is how a reader measures their disagreement."""
+    store = await _ledger(tmp_path)
+    await store.record(event(title="checkout 5xx", correlation_id="hr-9"), ai_ok(), 5)
+
+    ruled = await store.record_mattered("hr-9", mattered="no", at=100.0, actor="agent:night-shift")
+    assert ruled == {"id": 1, "mattered": "no", "applied": True, "ledger": "agent"}
+    assert await store.record_mattered("hr-9", mattered="no", at=100.0, actor="agent:night-shift") == {
+        "id": 1,
+        "mattered": "no",
+        "applied": False,
+        "ledger": "agent",
+    }
+    row = await store.judgement(1)
+    assert (row["mattered"], row["mattered_at"], row["mattered_actor"]) == ("", None, ""), "a person said nothing"
+    assert (row["agent_mattered"], row["agent_mattered_at"], row["agent_mattered_actor"]) == (
+        "no",
+        100.0,
+        "agent:night-shift",
+    )
+    attention = await store.attention(0.0)
+    assert (attention["ruled"], attention["mattered_pct"]) == (0, None)
+    assert attention["agent_ruled"] == {"yes": 0, "no": 1}
+
+    # By id, the way the operator's door rules: the row it read, no card.
+    assert await store.ruling(1, mattered="yes", at=150.0, actor="agent:reviewer") == {
+        "id": 1,
+        "mattered": "yes",
+        "applied": True,
+        "ledger": "agent",
+    }
+    assert (await store.attention(0.0))["agent_ruled"] == {"yes": 1, "no": 0}
+
+    # A person's press afterwards is the last word on the person's axis, and
+    # touches nothing the agents said.
+    assert (await store.record_mattered("hr-9", mattered="yes", at=200.0, actor="ou_abc"))["ledger"] == "person"
+    row = await store.judgement(1)
+    assert (row["mattered"], row["agent_mattered"]) == ("yes", "yes")
+    attention = await store.attention(0.0)
+    assert (attention["ruled"], attention["mattered_pct"]) == (1, 100.0)
+    assert attention["agent_ruled"] == {"yes": 1, "no": 0}
+    assert [r["id"] for r in await store.interrupt_ruled()] == [1]
+    assert [r["agent_mattered_actor"] for r in await store.interrupt_agent_ruled()] == ["agent:reviewer"]
+
+    # A person's late retry does not reach into the agent's ledger either.
+    late = await store.ruling(1, mattered="no", at=50.0, actor="agent:night-shift")
+    assert late == {"id": 1, "mattered": "yes", "applied": False, "ledger": "agent"}
     await store.close()
 
 
