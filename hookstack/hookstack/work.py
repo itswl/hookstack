@@ -39,6 +39,7 @@ KINDS = (
     "card_waiting",
     "work_blocked",
     "delivery_dead",
+    "card_held",
 )
 
 KIND_WHY: dict[str, str] = {
@@ -50,6 +51,7 @@ KIND_WHY: dict[str, str] = {
     "card_waiting": "a card asked a person, and nobody has pressed",
     "work_blocked": "the work run changed nothing and named what it is missing",
     "delivery_dead": "the pipe could not land this delivery; it is in the dead letters",
+    "card_held": "a card is waiting a short while before it goes to people, so an agent may settle its item first",
 }
 
 # Which operations settle which kind of item, and the grant each needs.
@@ -62,6 +64,7 @@ SETTLES: dict[str, tuple[tuple[str, str], ...]] = {
     "card_waiting": (),
     "work_blocked": (),
     "delivery_dead": (("retry_delivery", "deliver"),),
+    "card_held": (("hold_card", "hold"), ("release_card", "hold"), ("withhold_card", "hold")),
 }
 # Every item can be given to people, and read about, whatever else it takes.
 _ALWAYS = (("hand_over", "escalate"),)
@@ -224,6 +227,25 @@ def _pipe_items(figures: dict[str, Any], status: dict[str, Any] | None, now: flo
                 on=[str(c) for c in row.get("on") or []],
             )
         )
+    for event in (status or {}).get("recent") or []:
+        # A card waiting on the pipe's hold (`Config.hold` there). One item for
+        # the event, whichever channels it waits on, with the moment the pipe
+        # sends it whatever anybody does.
+        held = [d for d in event.get("deliveries") or [] if d.get("status") == "queued" and held_until(d) > now]
+        if held:
+            items.append(
+                _item(
+                    "card_held",
+                    "relay",
+                    str(event.get("id")),
+                    title=str(event.get("title") or ""),
+                    since=float(event.get("received_at") or now),
+                    refs={"trace": str(event.get("id"))},
+                    asked=[str(d.get("channel")) for d in held],
+                    until=round(min(held_until(d) for d in held), 3),
+                    held_by=next((str(d["held_by"]) for d in held if d.get("held_by")), ""),
+                )
+            )
     shown = 0
     for event in (status or {}).get("recent") or []:
         for delivery in event.get("deliveries") or []:
@@ -246,6 +268,14 @@ def _pipe_items(figures: dict[str, Any], status: dict[str, Any] | None, now: flo
                 )
             )
     return items
+
+
+def held_until(delivery: dict[str, Any]) -> float:
+    """When the pipe sends a delivery that is waiting on a hold; 0 when it is not waiting on one."""
+    try:
+        return float(delivery.get("held_until") or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 async def gather(stack: Stack) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -324,7 +354,10 @@ async def derive(
     for item in items:
         counts[item["kind"]] += 1
     counts["run_unruled"] += unruled_more
-    items.sort(key=lambda item: item["since"])
+    # By how long each has waited, which is a priority — after what has a clock
+    # on it: a held card goes out on its own in minutes, so the one closest to
+    # going is the first thing to read.
+    items.sort(key=lambda item: (0, item["until"]) if "until" in item else (1, item["since"]))
     return {
         "items": items,
         "counts": counts,

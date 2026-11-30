@@ -77,6 +77,12 @@ async def handle_hook(
         event_id = await _record(store, ctx, "skipped", "no_route", [])
         return {"event_id": event_id, "outcome": "skipped", "skip_code": "no_route", "steps": ctx.steps}
 
+    waits = _waits(cfg, ctx)
+    if waits:
+        # Said in the trace, dry runs included: "why did this card arrive late"
+        # must be answerable from the ledger.
+        ctx.steps.append({"gate": "hold", "channels": waits, "minutes": cfg.hold.minutes if cfg.hold else 0})
+
     if dry_run:
         # Nothing recorded, nothing enqueued — and the stages were TOLD (each
         # got rt.dry_run), because "no event row" was never the whole promise:
@@ -92,8 +98,26 @@ async def handle_hook(
             "extracted": ctx.extracted,
         }
 
-    event_id = await _record(store, ctx, "routed", None, ctx.channels)
+    until = now + cfg.hold.minutes * 60 if cfg.hold and waits else 0.0
+    event_id = await _record(store, ctx, "routed", None, ctx.channels, held=dict.fromkeys(waits, until))
     return {"event_id": event_id, "outcome": "routed", "channels": ctx.channels, "steps": ctx.steps}
+
+
+def _waits(cfg: Config, ctx: EventContext) -> list[str]:
+    """Which of this event's channels wait for an agent's first look (`Config.hold`).
+
+    Never a card somebody handed in under their own name. A hand-over or a wake
+    from the operator's door IS an agent — or a person — asking for a person,
+    and its envelope says who wrote it (`meta.actor`); holding that would hold
+    the one card that must not wait, whatever a config lists. A brain's verdict
+    and an investigator's report name no author, and those are what waits.
+    """
+    if cfg.hold is None:
+        return []
+    meta = ctx.payload.get("meta") if isinstance(ctx.payload, dict) else None
+    if isinstance(meta, dict) and str(meta.get("actor") or "").strip():
+        return []
+    return cfg.hold.covers(ctx.source.name, str(ctx.extracted.get("level") or ""), ctx.channels)
 
 
 async def record_storm_suppressed(
@@ -128,7 +152,14 @@ async def record_storm_suppressed(
     return await _record(store, ctx, "skipped", "storm_suppressed", [])
 
 
-async def _record(store: Store, ctx: EventContext, outcome: str, skip_code: str | None, channels: list[str]) -> int:
+async def _record(
+    store: Store,
+    ctx: EventContext,
+    outcome: str,
+    skip_code: str | None,
+    channels: list[str],
+    held: dict[str, float] | None = None,
+) -> int:
     # Stored WHOLE: with raw-passthrough channels the payload IS the working
     # copy (the exact thing a downstream brain receives), so truncating here
     # would silently corrupt deliveries. Size is already bounded upstream by
@@ -146,6 +177,7 @@ async def _record(store: Store, ctx: EventContext, outcome: str, skip_code: str 
         channels=channels,
         steps=ctx.steps,
         correlation_id=ctx.correlation_id,
+        held=held,
     )
     metrics.record_event(ctx.source.name, skip_code or outcome)
     return event_id
