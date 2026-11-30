@@ -84,7 +84,8 @@ async def call_tool(door: Door, who: Principal, name: str, arguments: dict[str, 
     except ValueError as exc:
         raise _RpcError(_INVALID_PARAMS, str(exc)) from exc
     except Far as far:
-        answer = {"op": name, "outcome": "unreachable", "applied": False, "told": far.detail, "service": far.service}
+        outcome = "refused" if far.status == 400 else "unreachable"  # a 400 is the caller's argument
+        answer = {"op": name, "outcome": outcome, "applied": False, "told": far.detail, "service": far.service}
     result: dict[str, Any] = {
         "content": [{"type": "text", "text": json.dumps(answer, ensure_ascii=False, indent=1, default=str)}],
         "structuredContent": answer,
