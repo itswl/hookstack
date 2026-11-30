@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import time
 from typing import Any
 
@@ -26,6 +27,14 @@ from hookstack.settings import Settings
 
 READ = "read"
 ADMIN = "admin"
+
+# What changes WHICH door a path opens. The HTTP client resolves a `..` step and
+# cuts a path at `?` or `#` before it sends, so a name carrying one arrives at
+# another route with this door's key: `../agents/reviewer`, given as a runbook
+# to delete, was the node's role of that name. Nothing this door writes into a
+# path needs any of them — a query travels as `params` — so such a path is not
+# sent. `%` and the backslash are a step some server would decode into one.
+_STEERS = re.compile(r"[?#%\\\x00-\x1f\x7f]|(?:^|/)\.{1,2}(?=/|$)")
 
 
 class Far(Exception):
@@ -101,6 +110,9 @@ class Stack:
         return {"Authorization": f"Bearer {token}"} if token else {}
 
     async def _call(self, method: str, service: str, path: str, **kw: Any) -> Any:
+        if _STEERS.search(path):
+            # A 400, as a service's own would be: the caller's argument, refused.
+            raise Far(service, 400, "not sent: a name given here would have made this a call to another door")
         try:
             answer = await self._client.request(method, self.base(service) + path, **kw)
         except httpx.HTTPError as exc:

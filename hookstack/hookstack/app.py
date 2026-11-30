@@ -398,7 +398,9 @@ def _truthy(value: str) -> bool:
 
 
 def _far_status(far: Far) -> int:
-    return 404 if far.status == 404 else 503 if far.status == 0 else 502
+    # A 400 is the caller's argument, whoever refused it: the service, or this
+    # door before it sent anything. Any other refusal is the far side's.
+    return far.status if far.status in (400, 404) else 503 if far.status == 0 else 502
 
 
 # ── the page ────────────────────────────────────────────────────────────────
