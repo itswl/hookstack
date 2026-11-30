@@ -26,6 +26,9 @@ WHAT IT HOLDS, in order — and the last three are the point of the door:
   * where every alert goes is read with a grant and changed by nobody here: a
     proposal is the pipe's own diff on a card, and this demo's config is
     mounted read-only, so the card says a person edits the file;
+  * no card waits here: no config in this repository writes a `hold`, the
+    pipe's rows say so, and the door calls a hold on a card that is not
+    waiting moot;
   * MCP and the command line carry the same door as HTTP does;
   * the human path is as it was: three boards answer, a person's press is still
     a person's, and revoking the agent stops it on every door at once.
@@ -144,6 +147,7 @@ class Smoke:
         self.a_name_is_not_a_path()
         self.handed_over(by_kind)
         self.routing_is_proposed()
+        self.no_card_waits_here()
         self.over_mcp()
         self.over_the_command_line()
         self.people_unchanged()
@@ -414,6 +418,27 @@ class Smoke:
             f"routing: read with its grant (a written-out secret masked), a change proposed as the pipe's own diff "
             f"on a card to people (event {event_id}), and the config exactly as it was — no operation applies one"
         )
+
+    def no_card_waits_here(self) -> None:
+        """A hold is written in no config here. With the grant, an agent finds nothing waiting,
+        and the pipe's own doors answer as the door's suite says they do."""
+        self.leash_call("/v1/agents/smoke-agent/grants/hold", "PUT", {"mode": "enforce"})
+        queue = self.op("list_work", token=self.agent)["result"]
+        assert not [item for item in queue["items"] if item["kind"] == "card_held"], "a card is waiting on a hold"
+        recent = self.relay_get("/status?limit=20")["recent"]
+        sent = [(row["id"], d) for row in recent for d in row["deliveries"]]
+        assert sent and all(d["held_until"] is None and d["held_by"] == "" for _, d in sent), (
+            "a delivery row says it waited"
+        )
+        gone = self.op(
+            "withhold_card",
+            {"key": f"card_held:relay:{sent[0][0]}", "reason": "it is not waiting; the door should say so"},
+            token=self.agent,
+        )
+        assert gone["outcome"] == "moot" and "not waiting any more" in gone["told"], gone
+        # Taking the grant away asks the pipe to let go of what the agent held: nothing, here.
+        self.leash_call("/v1/agents/smoke-agent/grants/hold", "PUT", {"mode": "off"})
+        SAID.append("no card waits: nothing is written to hold one, and a hold on a card that has gone is moot")
 
     def over_mcp(self) -> None:
         headers = {"Authorization": f"Bearer {self.agent}"}

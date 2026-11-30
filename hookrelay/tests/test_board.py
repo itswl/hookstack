@@ -76,6 +76,20 @@ def test_every_kind_of_press_the_ledger_can_hold_has_its_own_word_on_the_board()
     assert set(actions.OPERATOR_KINDS) <= set(_js_names("obj", "PRESS_KINDS"))
 
 
+def test_a_held_and_a_withheld_card_have_their_words_and_a_person_can_send_either():
+    """A card an agent is holding, or withheld, is `queued` or `withheld` in the
+    ledger. Drawn as plain "queued" it would look like a delivery about to
+    leave; drawn with no button it would be an agent's word with no way back."""
+    for key in ("dl.status.held", "dl.status.withheld", "dl.sendnow", "press.hold"):
+        assert STRINGS["en"][key].strip() and STRINGS["zh"][key].strip(), key
+    assert 'function dlState(d) { return d.status === "queued" && d.held_until' in SCRIPT
+    # No list draws a delivery's raw status any more, and every retry button
+    # outside the dead-letter table asks whether the card can be sent.
+    assert "esc(d.status)" not in SCRIPT and "statusWord(d.status)" not in SCRIPT
+    assert not re.search(r'status === "dead"[^\n;]{0,60}data-retry', SCRIPT)
+    assert SCRIPT.count("sendable(") == 4 and SCRIPT.count("heldBy(d)") >= 3
+
+
 def test_the_page_speaks_chinese_to_a_chinese_browser_and_remembers_a_choice():
     assert "localStorage.getItem(LANG_KEY)" in SCRIPT and "/^zh/i.test(navigator.language" in SCRIPT
     assert STRINGS["zh"]["tab.alerts"] == "告警" and STRINGS["en"]["tab.alerts"] == "Alerts"

@@ -24,6 +24,7 @@ page to learn that a proposal was already decided.
 from __future__ import annotations
 
 import base64
+import contextlib
 import html
 import json
 import logging
@@ -264,7 +265,18 @@ def create_app(settings: Settings | None = None, *, store: Store | None = None, 
         if row is None:
             raise HTTPException(status_code=404, detail=f"no live agent called {name!r}")
         logger.info("agent %s revoked by %s", name, who.actor)
+        await _let_go(name)
         return {"revoked": True, "agent": await _agent_view(row)}
+
+    async def _let_go(name: str) -> None:
+        """Release every card an agent is holding at the pipe: it was stopped, or lost `hold`.
+
+        An agent that can no longer answer for a card does not keep it from
+        people for the rest of its window. Best effort, and safe to lose: a pipe
+        that does not hear this sends each card when its own clock runs out.
+        """
+        with contextlib.suppress(Far):
+            await app.state.stack.post("relay", "/holds", {"by": f"agent:{name}", "move": "release"}, admin=True)
 
     @app.put("/v1/agents/{name}/grants/{grant}", dependencies=[Depends(_admin)])
     async def set_grant(name: str, grant: str, request: Request) -> dict[str, Any]:
@@ -278,6 +290,8 @@ def create_app(settings: Settings | None = None, *, store: Store | None = None, 
         row = await app.state.store.set_grant(name, grant, mode, by=who.actor, at=time.time())
         if row is None:
             raise HTTPException(status_code=404, detail=f"no live agent called {name!r}")
+        if grant == "hold" and mode != "enforce":
+            await _let_go(name)
         return {"agent": await _agent_view(row)}
 
     # ── the leash page ────────────────────────────────────────────────────
@@ -347,6 +361,8 @@ def create_app(settings: Settings | None = None, *, store: Store | None = None, 
             problem = "no such move: the page offers one grant at one rung, and revoke"
         if problem:
             return HTMLResponse(await _page(app.state, who, notice=problem), status_code=400)
+        if move == "revoke" or (grant == "hold" and mode != "enforce"):
+            await _let_go(name)
         logger.info("%s %s by %s, from the page", move, name, who.actor)
         return RedirectResponse("/", status_code=303)  # see it again, empty-handed: a refresh posts nothing twice
 

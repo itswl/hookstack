@@ -269,6 +269,10 @@ _SHADOW: dict[str, tuple[Any, str]] = {
     "hand_over": (lambda i: {"key": f"proposal_waiting:probe:{i['proposal']}", "reason": "needs a person"}, ""),
     # A wake carries its reason in the open: the body IS what it woke people for.
     "wake": (lambda i: {"title": "look at this", "body": "the disk is at 97%"}, ""),
+    # A card waiting on the pipe's hold; the look reads it, and the hold door is never asked.
+    "hold_card": (lambda i: {"key": f"card_held:relay:{i['held']}", "minutes": 10, "reason": "reading the trace"}, ""),
+    "release_card": (lambda i: {"key": f"card_held:relay:{i['held']}", "reason": "settled what I could"}, ""),
+    "withhold_card": (lambda i: {"key": f"card_held:relay:{i['held']}", "reason": "the fourth flap tonight"}, ""),
     # The pipe is asked to validate, and keeps nothing: no proposal filed, no card.
     "propose_route": (
         lambda i: {"find": "send_to: [ops]", "replace": "send_to: [ops, pager]", "reason": "the pager was left out"},
@@ -288,6 +292,8 @@ async def test_every_write_at_shadow_says_what_it_would_have_sent_and_that_it_wa
     rig.relay.silences.append({"id": 1, "source": "inbound", "until_ts": time.time() + 600})
     rig.relay.event(source="inbound", title="a")
     rig.relay.dead_letter(1)
+    ids["held"] = rig.relay.event(source="judge-notify", title="a card that waits")
+    rig.relay.hold(ids["held"])
     rig.judge.verdict(title="a", correlation="hr-1")
     rig.node.skills["db-latency"] = {"content": "# v1", "reviewed": False}
     rig.relay.traces["probe:inbound:12"] = {
@@ -314,7 +320,7 @@ async def test_every_write_at_shadow_says_what_it_would_have_sent_and_that_it_wa
         assert answer["would"], f"{op} says it would have done something, and not what"
         assert answer["would"].get("by") in (None, "agent:careful"), op
     assert rig.node.writes == [] and rig.judge.writes == [] and rig.relay.presses == [] and rig.relay.signals == []
-    assert len(rig.relay.silences) == 1 and rig.relay.proposals == []
+    assert len(rig.relay.silences) == 1 and rig.relay.proposals == [] and rig.relay.holds == []
     rows = (await rig.read(token, "list_actions"))["rows"]
     assert len(rows) == len(_SHADOW) and {row["outcome"] for row in rows} == {"would_have"}
 

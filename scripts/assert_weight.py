@@ -364,7 +364,28 @@ CEILINGS: dict[str, tuple[int, Path]] = {
     # component that writes it listens only to a button it signed for a card a
     # person read. The diff anywhere else would also make what is read and what
     # is applied two computations.
-    "hookrelay": (7300, Path("hookrelay/README.md")),
+    # 7300 -> 7600 the same day, for a card that waits: a `hold` block names
+    # the doors and channels whose cards wait a first, short window; the wait
+    # is the delivery's own due time, so the worker that sends everything else
+    # sends a held card when the window ends; and `/holds` is where a card
+    # still waiting is taken for a bounded while, released, or withheld with a
+    # reason. Split: +252 source, +163 code. The doctrine question, for those
+    # lines: WHEN a delivery leaves this pipe's own queue is the pipe's, as its
+    # rate limit and its breaker already are — it reads a door, a level, a
+    # channel and whether the card names its author, and nothing of what the
+    # alert says. The judgement in this feature is "this card need not go",
+    # and that is not here: it is an agent's, made at the operator's door
+    # behind a grant, and the pipe only keeps the row and sends the card when
+    # a person says so.
+    #
+    # THIS IS THE THIRD RAISE IN ONE DAY, the situation the 2026-09-04 entry
+    # above warns about, so it is said plainly: each of the three bought one
+    # door for a new kind of caller (a press written down, a change proposed,
+    # a card held), none added a judgement about an alert, and the pipe is
+    # still read end to end in an afternoon. If a fourth door for agents is
+    # asked of it, the question to settle first is whether those doors belong
+    # in a module of their own with a ceiling of its own.
+    "hookrelay": (7600, Path("hookrelay/README.md")),
     # 2900 -> 3000 on 2026-08-21, for the judge's second axis (`wake_someone`).
     # Raised rather than trimmed because the thing that pushed it over is the one
     # measurement that says whether this service earns its model calls at all:
@@ -470,7 +491,13 @@ CEILINGS: dict[str, tuple[int, Path]] = {
     # by where the weight went: the validation, the diff, the digest and the
     # press are the pipe's (+354 there). What is here is two catalogue entries,
     # their handlers, and the words on the card.
-    "hookstack": (5000, Path("hookstack/README.md")),
+    # 5000 -> 5150 the same day, for the three operations on a card that is
+    # waiting on the pipe's hold (`hold_card`, `release_card`, `withhold_card`),
+    # the queue item they act on, and the leash letting go of what a stopped
+    # agent held. Split: +166 source, +134 code. Each operation is one call to
+    # the pipe's `/holds` after one read of the card as the pipe has it; the
+    # bound, the clock and the rule about whose card it is are the pipe's.
+    "hookstack": (5150, Path("hookstack/README.md")),
 }
 UNCAPPED = ("hookprobe",)
 

@@ -936,22 +936,43 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
                 status_code=400, detail="outcome is required: what the act did, in the node's own words"
             )
         raw_params = payload.get("params")
-        params = raw_params if isinstance(raw_params, dict) else {}
+        ref = str(payload.get("ref") or "")
+        written = await _write_press(
+            kind,
+            actor,
+            outcome,
+            await app.state.store.resolve_ref(ref),
+            ref=ref,
+            params=raw_params if isinstance(raw_params, dict) else {},
+            reason=str(payload.get("reason") or ""),
+        )
+        return {"recorded": True, **written}
+
+    async def _write_press(
+        kind: str,
+        actor: str,
+        outcome: str,
+        event_id: int | None,
+        *,
+        ref: str = "",
+        params: dict[str, Any] | None = None,
+        reason: str = "",
+    ) -> dict[str, Any]:
+        """The two rows a landed press leaves: the press-ledger row, and the hop in the alert's chain."""
         now = now_ts()
-        event_id = await app.state.store.resolve_ref(str(payload.get("ref") or ""))
         # `hr-<id>` of the hop the press is about, which is what a card's token
         # carries: the chain gathers under it exactly as it does for a card press.
         correlation = f"hr-{event_id}" if event_id is not None else ""
         envelope = {
-            "action": {"kind": kind, "params": params},
+            "action": {"kind": kind, "params": params or {}},
             "correlation_id": correlation,
             "event_id": event_id,
             "actor": actor,
             "at": int(now),
             "outcome": outcome,
-            "reason": str(payload.get("reason") or "")[:600],
+            "reason": reason[:600],
         }
-        about = correlation or str(payload.get("ref") or "")[:200] or "nothing in this ledger"
+        about = correlation or ref[:200] or "nothing in this ledger"
         extracted = {
             "title": f"card action: {kind}",
             "body": f"{actor} pressed {kind} on {about} — {outcome}",
@@ -959,7 +980,7 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
             "fields": {"kind": kind, "actor": actor, "outcome": outcome[:200]},
             "reference": await app.state.store.event_reference(event_id) if event_id is not None else "",
         }
-        written = await app.state.store.record_press(
+        written: dict[str, Any] = await app.state.store.record_press(
             kind=kind,
             actor=actor,
             outcome=outcome,
@@ -970,7 +991,70 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
             payload_json=json.dumps(envelope, ensure_ascii=False),
         )
         logger.info("operator press kind=%s actor=%s about=%s outcome=%s", kind, actor, about or "-", outcome[:80])
-        return {"recorded": True, **written}
+        return written
+
+    @app.post("/holds")
+    async def hold(request: Request, x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        """Admin: take, release or withhold a card that is waiting on a hold.
+
+        A card the config's `hold` block covers waits a first, short window
+        before it is sent (`Config.hold`). Inside it, whoever is working the
+        item — an agent through the operator's door, or a person — says one of
+        three things. `take`: "I have it", and the card waits longer, for
+        `minutes` or as long as the config allows, counted from the card's
+        arrival and never past it. `release`: send it now. `withhold`: it need
+        not go, with the reason. Each is a row in the press ledger and a hop on
+        the alert's chain, under the name of whoever said it.
+
+        Nothing here keeps a card back past its window: the worker sends it
+        when the clock says so, whoever holds it. A withheld card is sent by a
+        person's retry of the delivery. An agent moves what nobody has taken
+        and what it took; a person moves any. `release` naming no event lets go
+        of everything `by` holds — the leash's move when an agent is stopped.
+        """
+        _admin_guard(x_admin_token)
+        try:
+            data = json.loads(await _capped_body(request, _PRESS_MAX_BYTES) or b"{}")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="body is not JSON") from None
+        if not isinstance(data, dict):
+            raise HTTPException(status_code=400, detail="body is not an object")
+        move, by = str(data.get("move") or "").strip(), str(data.get("by") or "").strip()
+        reason = str(data.get("reason") or "").strip()[:400]
+        if move not in ("take", "release", "withhold") or not by:
+            raise HTTPException(status_code=400, detail="move is take, release or withhold, and by is who says so")
+        if move == "withhold" and not reason:
+            raise HTTPException(status_code=400, detail="a card is withheld for a reason a person can read")
+        now, store = now_ts(), app.state.store
+        if data.get("event_id") is None:
+            if move != "release":
+                raise HTTPException(status_code=400, detail="only release may name no event")
+            return {"move": move, "by": by, "deliveries": await store.move_hold(move, by=by, now=now)}
+        try:
+            event_id = int(data["event_id"])
+            asked = float(data.get("minutes") or 0) * 60
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="event_id and minutes are numbers") from None
+        waiting = await store.held_cards(event_id, now)
+        if not waiting:
+            raise HTTPException(
+                status_code=409, detail=f"event {event_id} has no card waiting on a hold: it went out, or never waited"
+            )
+        until = 0.0
+        if move == "take":
+            limit = (app.state.config.hold.taken_for_minutes if app.state.config.hold else 30) * 60
+            until = min(now + (asked if asked > 0 else limit), float(waiting[0]["received_at"]) + limit)
+            if until <= now:
+                raise HTTPException(status_code=409, detail=f"the hold on event {event_id} is spent: the card goes out")
+        moved = await store.move_hold(move, by=by, now=now, event_id=event_id, until=until, note=reason)
+        if not moved:
+            holder = next((str(row["held_by"]) for row in waiting if row["held_by"]), "somebody else")
+            raise HTTPException(status_code=409, detail=f"{holder} has this card: it is theirs to release or withhold")
+        # Relative, because the press row carries its own clock: no zone to get wrong.
+        longer = f"held for up to {max(1, round((until - now) / 60))} more min"
+        said = {"take": longer, "release": "released: the card goes out now", "withhold": "withheld"}
+        await _write_press("hold", by, f"{said[move]} — {reason}" if reason else said[move], event_id, reason=reason)
+        return {"move": move, "by": by, "event_id": event_id, "deliveries": moved, "until": until or None}
 
     # ── read side ─────────────────────────────────────────────────────────
 
@@ -1567,10 +1651,11 @@ def create_app(settings: Settings | None = None, cfg: Config | None = None) -> F
 
     @app.post("/deliveries/{delivery_id}/retry")
     async def retry_delivery(delivery_id: int, x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
-        """Admin: put one dead delivery back in the queue with a fresh attempt budget."""
+        """Admin: put one dead delivery back in the queue with a fresh attempt budget — or send a card
+        that is waiting on a hold, or that an agent withheld, now."""
         _admin_guard(x_admin_token)
         if not await app.state.store.retry_delivery(delivery_id, now_ts()):
-            raise HTTPException(status_code=404, detail="no dead delivery with that id")
+            raise HTTPException(status_code=404, detail="no dead, held or withheld delivery with that id")
         return {"requeued": delivery_id}
 
     @app.delete("/silences/{silence_id}")

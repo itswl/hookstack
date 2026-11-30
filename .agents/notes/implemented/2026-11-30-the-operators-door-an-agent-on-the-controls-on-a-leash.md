@@ -127,10 +127,10 @@ the door at 4,453; the page learned to hold the leash the same day, and the
 figure was restated once, in the open, in `scripts/assert_weight.py` — which
 is where every later move of it is written.
 
-Not done, each on record under `proposed/`: an agent outside the stack as an
-investigator's runtime; withholding cards from people while an agent still
-holds the item. (A third stood here, the pipe's own configuration through the
-door, and was built the same day.) The published
+Not done, and on record under `proposed/`: an agent outside the stack as an
+investigator's runtime. (Two more stood here — the pipe's own configuration
+through the door, and a card waiting while an agent holds the item — and were
+built the same day.) The published
 quickstart gains the door at the next release, and no agent has yet worked a
 live queue through it — the evidence is the stack smoke, end to end, on the
 rehearsal.

@@ -621,6 +621,53 @@ card about something the platform did not send) are not forwarded; a thread
 reply always is, and the platform answers 200 to one it cannot place. Nothing
 automatic — a verdict, a report — travels this way.
 
+## 4c. A card waits for an agent — `hold`
+
+An agent working the queue through the operator's door does not reduce
+interruptions if the card has already gone out by the time it reads the item.
+So a card to the channels people read may wait a short while first:
+
+```yaml
+hold:
+  minutes: 5                        # the first look: how long a card waits when nobody has taken it
+  taken_for_minutes: 20             # the most an agent that took it may keep it, from the card's arrival
+  channels: [ops-feishu]            # the channels people read; only a delivery to one of these waits
+  sources: [judge-notify, probe-notify]   # the doors whose cards may wait — a list, never a wildcard
+  levels: []                        # empty = every level but critical; name them to choose
+```
+
+**Off unless written, and a deployment with no agent at the operator's door
+should not write one**: there a hold is only every card arriving late.
+
+What a hold is, exactly:
+
+- **A delay, never a drop.** The wait is the delivery's own due time, so the
+  worker that sends everything else sends a held card when its window ends —
+  whoever took it, and whether or not they came back.
+- **Bounded twice.** `minutes` when nobody takes the card; `taken_for_minutes`
+  from the card's arrival when somebody does. Taking again cannot move the
+  second bound.
+- **Decided once, where the event is enqueued.** A retry, an escalation, a
+  settled fold and a forwarded press are never held: each is already
+  somebody's decision that the thing should go.
+- **Never a card somebody handed in under their own name.** A hand-over or a
+  wake from the operator's door says who wrote it (`meta.actor`) and IS
+  somebody asking for a person; it does not wait, whatever this block lists.
+- **`critical` does not wait** unless `levels` names it.
+
+Inside the window, `POST /holds` (admin token) takes one of three moves for an
+event's waiting cards: `take` (keep it longer, within the bound), `release`
+(send it now) and `withhold` (it need not go — a reason is required). An agent
+moves what nobody has taken and what it took itself, never another agent's; a
+person moves any. Each move is a row in the press ledger and a hop on the
+alert's chain, under the name of whoever made it. A withheld card stays on the
+board as `withheld`, with who and why, and `POST /deliveries/{id}/retry` sends
+it — the same press sends a card that is still waiting.
+
+The escalation sweep below is the net under this. It asks whether a *person*
+touched the alert, and an agent holding or withholding a card is not that: a
+deployment that escalates cold alerts still does, to people.
+
 ## 5. Nobody was awake — `escalation`
 
 An alert can be judged well, dressed well and delivered well, and still be
@@ -668,7 +715,8 @@ name in this file.
 `HOOKRELAY_RETENTION_DAYS` (default 14, `0` = keep forever): an hourly sweep
 purges events older than the window **whose deliveries are all settled** — a
 queued promise is never deleted out from under the worker. Expired silences go
-with them.
+with them, the card presses of events that are gone, and config proposals that
+old.
 
 **Custom channel**: a plugin file with
 
