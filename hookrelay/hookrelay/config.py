@@ -323,6 +323,48 @@ class Escalation:
 
 
 @dataclass(frozen=True, slots=True)
+class Hold:
+    """A card waits a short while, so an agent that may settle the item gets to it first.
+
+    The number this family exists to move is interruptions, and an agent
+    working the queue behind the cards does not move it: by the time it reads
+    an item the card has gone out. So a card to the channels people read may
+    wait `minutes` from the moment it is enqueued — the first look. An agent
+    that TAKES it inside that window may keep it up to `taken_for_minutes` from
+    the card's arrival and no longer, and then settles it, withholds it with
+    its reason on the record, or lets it go. Whatever the agent does or fails
+    to do, the worker sends the card when the window ends: a hold is a delay,
+    never a drop, and what an agent withheld a person sends from the board.
+
+    A delivery-time property and nothing else. It reads the door, the level and
+    the channel; it is decided once, where the event is enqueued, so a retry,
+    an escalation, a settled fold and a forwarded press are never held; and a
+    card an agent itself handed in is never held, because that card IS the
+    agent asking for a person.
+
+    OFF unless written, and a deployment with no agent at the operator's door
+    should not write one: there a hold is only every card arriving late.
+    """
+
+    minutes: int
+    taken_for_minutes: int
+    # The channels people read. Only a delivery to one of these waits; the
+    # copy to a brain or an investigator leaves at once.
+    channels: tuple[str, ...]
+    # The doors whose cards may wait. A list, never a wildcard.
+    sources: tuple[str, ...]
+    # Which levels wait. Empty means every level but `critical`.
+    levels: tuple[str, ...] = ()
+
+    def covers(self, source: str, level: str, channels: list[str]) -> list[str]:
+        """The channels of one event that wait, in its own order; none when it is not covered."""
+        level = level.lower()
+        if source not in self.sources or ((level not in self.levels) if self.levels else level == "critical"):
+            return []
+        return [name for name in channels if name in self.channels]
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     sources: dict[str, Source]
     channels: dict[str, Channel]
@@ -330,6 +372,7 @@ class Config:
     pipeline: tuple[PipelineStage, ...] = DEFAULT_PIPELINE
     card_actions: dict[str, CardAction] = field(default_factory=dict)
     escalation: Escalation | None = None
+    hold: Hold | None = None
     # `touch: {forward_to: <channel>}` — a person's press or reply is ALSO
     # delivered here (with the alert's `reference`), so the platform that sent
     # the alert can count the touch as its acknowledgement.
@@ -629,6 +672,28 @@ class Config:
                 levels=tuple(str(level).lower() for level in (raw_escalation.get("levels") or [])),
             )
 
+        hold: Hold | None = None
+        raw_hold = raw.get("hold") or {}
+        if raw_hold:
+            first = int(raw_hold.get("minutes") or 0)
+            longest = int(raw_hold.get("taken_for_minutes") or 30)
+            if not 1 <= first <= longest <= 120:
+                raise ConfigError("hold: minutes must be at least 1 and no more than taken_for_minutes (120 at most)")
+            named = {key: tuple(str(name) for name in (raw_hold.get(key) or [])) for key in ("channels", "sources")}
+            for key, known in (("channels", channels), ("sources", sources)):
+                if not named[key]:
+                    raise ConfigError(f"hold: {key} names nothing, so no card would ever wait")
+                unknown = [name for name in named[key] if name not in known]
+                if unknown:
+                    raise ConfigError(f"hold: {key} has unconfigured name(s) {', '.join(unknown)}")
+            hold = Hold(
+                minutes=first,
+                taken_for_minutes=longest,
+                channels=named["channels"],
+                sources=named["sources"],
+                levels=tuple(str(level).lower() for level in (raw_hold.get("levels") or [])),
+            )
+
         return cls(
             sources=sources,
             channels=channels,
@@ -637,6 +702,7 @@ class Config:
             card_actions=card_actions,
             touch_forward_to=touch_forward_to,
             escalation=escalation,
+            hold=hold,
         )
 
 
