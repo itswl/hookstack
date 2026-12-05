@@ -91,7 +91,20 @@ def _card(title: str, importance: str = "medium", actor: str = "") -> dict[str, 
 async def _pipe(settings: Any, tmp_path: Path, text: str) -> Any:
     config = tmp_path / "config.yaml"
     config.write_text(text, encoding="utf-8")
-    served = dataclasses.replace(settings, config_path=str(config), read_token="")
+    # Every delivery in this module is sent by hand (`_send`, at a clock the
+    # test chooses) or by a door, and the app's own worker is live under the
+    # lifespan. On a machine slow enough for one of its ticks to land between
+    # a card's arrival and the test's send, the worker reaches the unheld row
+    # first, fails it against the real network and backs it off 30 s, and the
+    # test's send finds only the held one (measured: 12/12 runs of the take-
+    # and-release test on a single-core host, on main's own lock). One tick at
+    # startup, then none inside a test.
+    served = dataclasses.replace(
+        settings,
+        config_path=str(config),
+        read_token="",
+        worker_interval_seconds=3600.0,
+    )
     app = create_app(settings=served)
     client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
     client.app, client.settings = app, served  # type: ignore[attr-defined]
