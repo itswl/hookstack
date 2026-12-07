@@ -72,7 +72,7 @@ services:
       HOOKRELAY_PUBLIC_URL: http://127.0.0.1:8100
       # Where the investigator's console is, as YOUR browser reaches it, so a
       # hop in the timeline links to the investigation it names.
-      HOOKRELAY_UI_LINKS: ${HOOKRELAY_UI_LINKS:-probe-notify=http://127.0.0.1:8088/ui}
+      HOOKRELAY_UI_LINKS: ${HOOKRELAY_UI_LINKS:-probe-notify=http://127.0.0.1:8088/ui,operator=http://127.0.0.1:8400}
     volumes:
       # Checked in and mounted read-only, so `up` needs no setup step. Point
       # HOOKRELAY_CONFIG at /data/config.yaml to use your own instead.

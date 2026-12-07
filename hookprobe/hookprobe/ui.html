@@ -37,6 +37,16 @@
     --bg: #0b0e14; --surface: #11151d; --border: #1f2530; --border-soft: #171c26;
     --text: #d7dde6; --muted: #8b94a3; --accent: #4c8dff;
     --ok: #3dd68c; --warn: #f5a524; --bad: #e5484d;
+    /* Marks (2026-12-07): the fill of a bar, a dot or a swatch, never text.
+       The three above are tuned for READING at 4.5:1; a fill is read against
+       the fill beside it, so it has its own set, every pair checked for the
+       common colour-vision deficiencies with the dataviz validator. The text
+       amber and red were ΔE 2.7 apart for a deuteranope on a white page: a
+       "needs you" bar and a "problem" bar that looked the same. */
+    --mark-ok: #31b977; --mark-warn: #d98a0e; --mark-bad: #e5484d; --mark-info: #4c8dff;
+    /* An agent: a name the operator's door gave, never a person's. Checked
+       against the four marks and the accent, so it is not read as a state. */
+    --agent: #c77dbf;
     /* The surfaces between those, and the depth under a drawer or a dialog. */
     --surface-2: #161b25; --hover: #19202c; --code: #080b10; --radius: 14px;
     --seg-track: #161b25; --seg-pill: #2c3544;
@@ -73,6 +83,8 @@
     --bg: #f4f6f9; --surface: #ffffff; --border: #dde2ea; --border-soft: #eaedf2;
     --text: #1b2230; --muted: #5b6677; --accent: #2160d6;
     --ok: #137a3e; --warn: #9a5800; --bad: #c9262c;
+    --mark-ok: #137a3e; --mark-warn: #cc8400; --mark-bad: #c9262c; --mark-info: #2160d6;
+    --agent: #a2479c;
     --surface-2: #f1f4f8; --hover: #f4f7fb; --code: #f6f8fa;
     --seg-track: #e7ebf1; --seg-pill: #ffffff;
     --border-strong: #c5cdd9; --ring: #c2cad6; --well: #f7f9fc; --code-text: #243042;
@@ -118,6 +130,9 @@
   .tab.active .count { color: var(--accent); }
   .tab-group-label [data-icon] { display: none; }
   .tab-group-label[data-view] { cursor: pointer; }
+  /* A group's own count is for the phone, where its pages fold into one cell
+     (2026-12-07): on a desk each page in the group shows its own. */
+  .tab-group-label .count { display: none; }
   /* The large title and the group's pages, which the app shell draws on a phone
      (below); a desk has the strip, and neither. */
   .ltitle, .subseg, .top-title { display: none; }
@@ -150,12 +165,12 @@
       background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
     .wrap > .tabs > .tab.active svg.i, .wrap > .tabs .tab-group:has(> .tab.active) > .tab-group-label svg.i { stroke-width: 2; }
     .wrap > .tabs > .tab:active [data-icon], .wrap > .tabs .tab-group-label:active [data-icon] { transform: scale(.88); }
-    .wrap > .tabs > .tab .count { position: absolute; top: 1px; left: calc(50% + 7px); margin: 0; min-width: 17px; height: 17px;
+    .wrap > .tabs > .tab .count, .wrap > .tabs .tab-group-label .count { display: block; position: absolute; top: 1px; left: calc(50% + 7px); margin: 0; min-width: 17px; height: 17px;
       padding: 0 5px; border-radius: 999px; font-size: 10.5px; font-weight: 650; line-height: 17px; text-align: center;
       background: var(--surface-2); color: var(--muted); box-shadow: 0 0 0 2px var(--bg); }
-    .wrap > .tabs > .tab .count:empty { display: none; }
-    .wrap > .tabs > .tab .count.warn { background: var(--warn); color: var(--bg); }
-    .wrap > .tabs > .tab .count.bad { background: var(--bad); color: var(--bg); }
+    .wrap > .tabs > .tab .count:empty, .wrap > .tabs .tab-group-label .count:empty { display: none; }
+    .wrap > .tabs > .tab .count.warn, .wrap > .tabs .tab-group-label .count.warn { background: var(--warn); color: var(--bg); }
+    .wrap > .tabs > .tab .count.bad, .wrap > .tabs .tab-group-label .count.bad { background: var(--bad); color: var(--bg); }
     /* A bar fixed to the bottom edge is in the way of a keyboard: the phone
        lifts it over the composer the keyboard opened for (why a fixed bar was
        turned down on 2026-10-06). While a field is typed in, the bar steps
@@ -315,16 +330,16 @@
   .bar { flex: 1 1 0; display: flex; flex-direction: column-reverse; gap: 1px; min-width: 0; border-radius: 2px; }
   .bar i { display: block; border-radius: 3px; flex: 0 0 auto; transform-origin: bottom; animation: grow .6s var(--ease) both; }
   @keyframes grow { from { transform: scaleY(0); } }
-  .bar i.bad { background: var(--bad); } .bar i.warn { background: var(--warn); }
-  .bar i.rest { background: var(--accent); opacity: .8; }
+  .bar i.bad { background: var(--mark-bad); } .bar i.warn { background: var(--mark-warn); }
+  .bar i.rest { background: var(--mark-info); }
   .bar i.quiet { background: var(--muted); opacity: .25; }
   .bar i.z { background: var(--border); height: 2px; }
   .bar:hover i { opacity: 1; }
   .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; font-family: var(--mono); margin-top: 6px; }
   .legend { display: flex; gap: 14px; color: var(--muted); font-size: 11.5px; margin-top: 8px; flex-wrap: wrap; }
   .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
-  .legend .lb::before { background: var(--bad); } .legend .lw::before { background: var(--warn); }
-  .legend .la::before { background: var(--accent); } .legend .lq::before { background: var(--muted); opacity: .4; }
+  .legend .lb::before { background: var(--mark-bad); } .legend .lw::before { background: var(--mark-warn); }
+  .legend .la::before { background: var(--mark-info); } .legend .lq::before { background: var(--muted); opacity: .4; }
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
   .tile { text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; box-shadow: var(--elev); transition: box-shadow .25s var(--ease), transform .25s var(--ease), border-color .2s, background-color .2s; }
   .tile:active { transform: scale(.975); }
@@ -485,9 +500,22 @@
   #tokenbar svg.i { color: var(--warn); width: 20px; height: 20px; }
   #tokenbar .tb-text b { display: block; font-size: 14px; }
   #tokenbar .tb-text span { color: var(--muted); font-size: 12.5px; }
+  /* Who did it, when it was an agent (2026-12-07): the name the operator's
+     door gave, in the agent's colour and behind its glyph, so a press, a hold
+     or a proposal by an agent never reads as a person's. A person stays plain
+     text — the glyph and the "agent:" in the name carry it without colour. */
+  .who { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: baseline; padding: 0 7px 0 5px; border-radius: 999px;
+    font-size: .92em; font-weight: 560; line-height: 1.55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--agent); background: color-mix(in srgb, var(--agent) 11%, transparent); border: 1px solid color-mix(in srgb, var(--agent) 28%, transparent); }
+  .who svg.i { width: 12px; height: 12px; stroke-width: 2; }
+  /* Where the reader left off: a list draws this line between what arrived
+     since the last visit and what was already there to see. */
+  .since { display: flex; align-items: center; gap: 10px; padding: 6px 16px; color: var(--accent); font-size: 12px; font-weight: 600;
+    background: color-mix(in srgb, var(--accent) 5%, var(--surface)); border-bottom: 1px solid var(--border-soft); }
+  .since::before, .since::after { content: ""; flex: 1 1 auto; height: 1px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
   /* ── shared by the judge and the investigator ── */
-  .bar i.ok { background: var(--ok); }
-  .legend .lo::before { background: var(--ok); }
+  .bar i.ok { background: var(--mark-ok); }
+  .legend .lo::before { background: var(--mark-ok); }
   .kv { display: grid; grid-template-columns: minmax(120px, 230px) minmax(0, 1fr); gap: 6px 16px; font-size: 13px; }
   .kv .k { color: var(--muted); font-family: var(--mono); font-size: 12px; }
   .kv .v { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
@@ -621,7 +649,7 @@
   .pane-body { flex: 1 1 auto; overflow: auto; min-height: 0; }
   .spend { display: flex; align-items: flex-end; gap: 2px; padding: 10px 14px 2px; }
   .spend-bar { width: 9px; display: inline-flex; align-items: flex-end; height: 24px; }
-  .spend-bar i { display: block; width: 100%; background: var(--accent); opacity: .55; border-radius: 1px; }
+  .spend-bar i { display: block; width: 100%; background: var(--mark-info); opacity: .55; border-radius: 1px; }
   .spend-total { color: var(--muted); font-size: 11px; font-family: var(--mono); margin-left: 8px; align-self: center; }
   .worth { color: var(--muted); font-size: 11.5px; padding: 2px 14px 10px; border-bottom: 1px solid var(--border-soft); }
   .worth:empty { display: none; }
@@ -700,12 +728,12 @@
   .wf { border-left: 2px solid var(--border); margin: 6px 0 8px 6px; padding-left: 10px; }
   .wf-row { display: grid; grid-template-columns: 30px minmax(120px, 1fr) minmax(240px, 48%); gap: 10px; align-items: center; padding: 2px 0; font-family: var(--mono); font-size: 11px; color: var(--muted); }
   .wf-split { display: flex; height: 6px; margin: 8px 0 2px 6px; border-radius: 3px; overflow: hidden; background: var(--track); }
-  .wf-seg.model { background: var(--accent); } .wf-seg.tool { background: var(--warn); } .wf-seg.gap { background: transparent; }
+  .wf-seg.model { background: var(--mark-info); } .wf-seg.tool { background: var(--mark-warn); } .wf-seg.gap { background: transparent; }
   .wf-then { color: var(--warn); } .wf-label.failed { color: var(--bad); }
   .wf-label.model { color: var(--accent); } .wf-label.tool { color: var(--warn); }
   .wf-track { position: relative; height: 9px; border-radius: 3px; background: var(--track); }
-  .wf-bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); opacity: .85; }
-  .wf-bar.tool { background: var(--warn); } .wf-bar.failed { background: var(--bad); }
+  .wf-bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--mark-info); opacity: .85; }
+  .wf-bar.tool { background: var(--mark-warn); } .wf-bar.failed { background: var(--mark-bad); }
   /* Wrap at the spaces between facts; a long token breaks only when it must. */
   .wf-text { overflow-wrap: anywhere; }
 
@@ -1155,6 +1183,10 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
   "ruling.useless": "Missed it",
   "ruling.by": "ruled by {who}",
   "ruling.by_agent": "ruled by an agent, {who} — not a person's word",
+  "who.agent": "an agent, acting through the operator's door",
+  "flag.unaudited": "unaudited",
+  "flag.unaudited_title": "Reported from outside this node by an agent: nothing it ran was recorded here",
+  "detail.external": "Reported from outside this node by {who}: nothing it ran was recorded here, so read it as that investigator's word, and its numbers as its own.",
   "ruling.by_patrol": "inferred by the patrol {who}, not a person's word",
   "spend.bar": "{day} · {cost} · {n} runs",
   "spend.priced": "priced from recorded tokens at this node's declared rates",
@@ -1517,6 +1549,10 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
   "ruling.useless": "没找到",
   "ruling.by": "{who} 裁定的",
   "ruling.by_agent": "代理 {who} 裁定的 —— 不是人的话",
+  "who.agent": "代理，经操作门行事",
+  "flag.unaudited": "未审计",
+  "flag.unaudited_title": "由代理从节点外回报：它跑过的东西这里没有记录",
+  "detail.external": "由 {who} 从节点外回报：它跑过的东西这里没有记录，报告只算它的话，数字只算它自己的。",
   "ruling.by_patrol": "巡检 {who} 推断的 —— 不是人说的话",
   "spend.bar": "{day} · {cost} · {n} 次运行",
   "spend.priced": "按这个节点声明的单价，用记录下的词元计价",
@@ -1969,8 +2005,15 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
     download: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
     back: '<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
     forward: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+    pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+    bot: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="4" r=".7"/><path d="M9.5 13v1.5"/><path d="M14.5 13v1.5"/>',
   };
   function icon(name, cls) { return '<svg class="i' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || "") + "</svg>"; }
+  // An agent, drawn as one on every board (2026-12-07): the name the operator's
+  // door gave it ("agent:<name>"), behind its glyph and in its own colour, so
+  // what an agent did never reads as a person's word.
+  function isAgent(name) { return /^agent:/.test(String(name || "")); }
+  function agentMark(name) { return '<span class="who" title="' + esc(t("who.agent")) + '">' + icon("bot") + esc(String(name || "")) + "</span>"; }
   function injectIcons() { $$("[data-icon]").forEach(function (el) { if (!el.firstChild) el.innerHTML = icon(el.getAttribute("data-icon")); }); }
 
   // The dialog, the toast and the clipboard. A toast leaves when its CSS
@@ -2316,6 +2359,12 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
     if (x.return_status === "sent") return '<span class="kind">' + esc(t("flag.returned")) + "</span>";
     return '<span class="kind">' + esc(t("flag.relay")) + "</span>";
   }
+  // An investigation an agent took from outside this node and reported
+  // (engine_external.py): its words, unaudited, and whose they are.
+  function externalFlag(x) {
+    if (!x.reported_by) return "";
+    return `<span class="kind warn-t" title="${attr(t("flag.unaudited_title"))}">${esc(t("flag.unaudited"))}</span>` + agentMark(x.reported_by);
+  }
   // How often the posture had to refuse this run. Absent at zero, which is the
   // healthy case: a chip on every row would be furniture.
   function guardFlag(x) {
@@ -2391,7 +2440,7 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
           <div class="m1"><span class="when" title="${attr(fmtTime(x.created_at))}">${esc(stamp(x.created_at))}</span></div>
           <div class="sub">${esc(x.session_key)}${x.model ? " · " + esc(modelWithEndpoint(x.model, x.model_endpoint)) : ""}</div>
           <div class="st">${statusPill(x.status)}</div>
-          <div class="m2">${returnFlag(x)}${rulingFlag(x)}${guardFlag(x)}<span class="muted" style="font-size:11.5px">${esc(tn("sessions.turns", x.turn_count || 0))}</span>${x.cost_usd ? `<span class="mono ok-t" style="font-size:11.5px"${x.recorded_cost_usd != null ? ` title="${attr(t("sessions.recorded", { cost: "$" + Number(x.recorded_cost_usd).toFixed(3) }))}"` : ""}>$${Number(x.cost_usd).toFixed(3)}</span>` : ""}</div>
+          <div class="m2">${externalFlag(x)}${returnFlag(x)}${rulingFlag(x)}${guardFlag(x)}<span class="muted" style="font-size:11.5px">${esc(tn("sessions.turns", x.turn_count || 0))}</span>${x.cost_usd ? `<span class="mono ok-t" style="font-size:11.5px"${x.recorded_cost_usd != null ? ` title="${attr(t("sessions.recorded", { cost: "$" + Number(x.recorded_cost_usd).toFixed(3) }))}"` : ""}>$${Number(x.cost_usd).toFixed(3)}</span>` : ""}</div>
         </div>`).join("");
       // Land on the latest investigation, but never steal the pane from a
       // deliberate "new session".
@@ -2753,6 +2802,9 @@ curl -X POST http://hookprobe:8088/sessions/my:task:1/stop -H ...</pre>
         : pt.matches === false ? "<b>" + esc(t("patch.differs", { shas })) + "</b>" : "<b>" + esc(t("patch.unbacked")) + "</b>";
       prov += (prov ? "<br>" : "") + esc(t("patch.line", { adds: pt.adds, dels: pt.dels, files: pt.files })) + " · " + backed;
     }
+    // A report an agent wrote from outside this node, said where the header
+    // never scrolls: the report itself opens with the same sentence.
+    if (run.meta && run.meta.external && run.meta.external.by) prov += (prov ? "<br>" : "") + th("detail.external", { who: agentMark(run.meta.external.by) });
     $("#dProv").innerHTML = prov;
     const acts = [];
     acts.push(`<button class="btn sm" type="button" data-act="copy">${icon("link")}${esc(t("detail.copy_link"))}</button>`);

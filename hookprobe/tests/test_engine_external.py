@@ -21,7 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from hookprobe import remediation, suggestions
-from hookprobe.app import create_app
+from hookprobe.app import _summary, create_app
 from hookprobe.engine_external import ExternalEngine, TakenError, session_id_for
 from hookprobe.runs import COMPLETED, RunStore
 from hookprobe.runtimes import build_engine
@@ -265,6 +265,8 @@ def test_through_the_service_an_unaudited_report_is_words_and_nothing_in_it_acts
     # What the investigator SAID it spent: numbers only, three of them at most.
     assert external["spend"] == {"cost_usd": 0.42, "tokens": 18000.0}
     assert service.offers() == []
+    # The session list says whose word it is, not only the report's first line.
+    assert _summary(run)["reported_by"] == "agent:night-shift"
 
 
 def test_an_offer_that_lapses_fails_the_run_where_a_person_will_see_it(tmp_path: Path) -> None:
@@ -279,6 +281,7 @@ def test_an_offer_that_lapses_fails_the_run_where_a_person_will_see_it(tmp_path:
     run = asyncio.run(scenario())
     assert run.status != COMPLETED and "nobody took the investigation" in str(run.error)
     assert "external" not in run.meta, "nobody took it, and the record says somebody did"
+    assert _summary(run)["reported_by"] == ""
 
 
 def _client(tmp_path: Path, engine: Any, **settings: Any) -> TestClient:
