@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.quickstart.yml up -d
 #   bash <(curl -fsSL https://raw.githubusercontent.com/itswl/hookstack/main/scripts/demo.sh)
 #
-# Everything below runs on ghcr.io/itswl images and needs no key and no bill:
+# Everything below runs on the family's registry path under its own account and needs no key and no bill:
 # the model is a canned stub that ships inside the judge's image, and the
 # downstream is a readable sink that ships inside the pipe's. That is why this
 # file has no `build:` and no bind mount — an image that cannot run its own
@@ -54,7 +54,7 @@ name: hookstack
 
 services:
   hookrelay:
-    image: ghcr.io/itswl/hookrelay:0.12.0@sha256:d6bec6d20d57b03cf4cdfd24e5d0373eb1fdc2c9df487b12a88a0e64745cefca
+    image: ghcr.io/itswl/hookrelay:0.13.0@sha256:8cf0681b2b15e880f03ee664074832c755792f61789cccad897708842422c5f7
     container_name: hs-hookrelay
     restart: unless-stopped
     environment:
@@ -80,6 +80,8 @@ services:
       # the press.
       HOOKPROBE_ACTION_SECRET: ${HOOKPROBE_ACTION_SECRET:-demo-card-secret}
       HOOKRELAY_PUBLIC_URL: ${HOOKRELAY_PUBLIC_URL:-http://127.0.0.1:8100}
+      # The agents page links the door it names; this file runs the door on 8400.
+      HOOKRELAY_UI_LINKS: ${HOOKRELAY_UI_LINKS:-operator=http://127.0.0.1:8400}
       HOOKRELAY_WORKER_INTERVAL: "0.5"
       # A captured request replayed inside the signature's freshness window is
       # answered as a duplicate instead of buying a second verdict. 0 leaves the
@@ -108,7 +110,7 @@ services:
       - sink
 
   hookjudge:
-    image: ghcr.io/itswl/hookjudge:0.12.0@sha256:9aebd2efc744c81d302cc89ec5502123215dc1ed746b0325e8b8b47cfd472480
+    image: ghcr.io/itswl/hookjudge:0.13.0@sha256:8c999ffa4fa5c226014640171c62667e5545f302a73c358f6d5af9a914f7e8ad
     container_name: hs-hookjudge
     restart: unless-stopped
     environment:
@@ -141,7 +143,7 @@ services:
   # operator would actually have received. It runs from the pipe's own image
   # because that image now carries it — one fewer thing to pull, and no mount.
   sink:
-    image: ghcr.io/itswl/hookrelay:0.12.0@sha256:d6bec6d20d57b03cf4cdfd24e5d0373eb1fdc2c9df487b12a88a0e64745cefca
+    image: ghcr.io/itswl/hookrelay:0.13.0@sha256:8cf0681b2b15e880f03ee664074832c755792f61789cccad897708842422c5f7
     container_name: hs-sink
     restart: unless-stopped
     command: ["python", "-u", "/app/examples/sink.py"]
@@ -154,7 +156,7 @@ services:
   # exactly the hop a real deployment makes to a custom bot's incoming URL.
   # `ops-feishu` in the baked config is `type: bridge` and points here.
   lark-bridge:
-    image: ghcr.io/itswl/lark-bridge:0.12.0@sha256:d220f7c0670452f84c519eb44e481641d31b869e32116750e9acd414a0b7d4fb
+    image: ghcr.io/itswl/lark-bridge:0.13.0@sha256:a7e111a40cfbb26746c621ce33b03503f97521ed76958b01678c354f3b4ae26d
     container_name: hs-lark-bridge
     restart: unless-stopped
     environment:
@@ -172,7 +174,7 @@ services:
   # not a model: it reports itself as `stub-4o-mini`. Point the judge's AI vars
   # at a real provider and this stops being used.
   stub-ai:
-    image: ghcr.io/itswl/hookjudge:0.12.0@sha256:9aebd2efc744c81d302cc89ec5502123215dc1ed746b0325e8b8b47cfd472480
+    image: ghcr.io/itswl/hookjudge:0.13.0@sha256:8c999ffa4fa5c226014640171c62667e5545f302a73c358f6d5af9a914f7e8ad
     container_name: hs-stub-ai
     restart: unless-stopped
     command: ["python", "-u", "/app/examples/stub_ai.py"]
@@ -184,7 +186,7 @@ services:
   # pipe to the same channels; the disk alert in demo.sh also proposes a
   # two-step procedure the approve button runs against the allowlist below.
   hookprobe:
-    image: ghcr.io/itswl/hookprobe:0.12.0@sha256:f25a68596f6de40945240804c0fff2d685be969ccfa0ef9458024d137d499540
+    image: ghcr.io/itswl/hookprobe:0.13.0@sha256:c6a422b922e676a90d108ed8da6b0de01d8e10cf1824533a8b4b926b3f8b6f04
     container_name: hs-hookprobe
     restart: unless-stopped
     # The agent executes arbitrary bash, so the container is bounded even in a
@@ -238,7 +240,7 @@ services:
   # and the last word. A person makes an agent and sets each grant at a rung;
   # `scripts/demo.sh` ends by doing exactly that. docs/agents.md is the page.
   hookstack:
-    image: ghcr.io/itswl/hookstack:0.12.0@sha256:e07fbdcc1e7ac11e4c55453a022daa4edb876b0298072692fb0b35112dc4b147
+    image: ghcr.io/itswl/hookstack:0.13.0@sha256:f4983021d308d8daef372256026c0715963d204048b7bfdc807f0b65f52b288d
     container_name: hs-hookstack
     restart: unless-stopped
     mem_limit: 256m
