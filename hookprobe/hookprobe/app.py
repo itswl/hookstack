@@ -187,6 +187,10 @@ def _summary(run: Run, price: Callable[[Any], float | None] | None = None) -> di
         # operator's answer, by a non-person. Read beside `inferred` wherever
         # "a person said" is the question — neither flag set means a person.
         "ruled_by_agent": actors.is_agent(run.ruled_by),
+        # Who reported it, when an agent took the investigation from outside this
+        # node (engine_external.py): the list says whose word an unaudited report
+        # is, not only the report's own first line.
+        "reported_by": str(((run.meta or {}).get("external") or {}).get("by") or ""),
         # How often the posture refused this session, summed over its turns.
         # On the SUMMARY and not only the detail, for the reason the ruling is:
         # a number recorded where nobody looks is a number nobody acts on, and

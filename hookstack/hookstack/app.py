@@ -424,28 +424,36 @@ def _far_status(far: Far) -> int:
 # boards are where a person watches; this is where they see the leash.
 
 _STYLE = """
+  :root { --bg: #f4f6f9; --surface: #fff; --border: #dde2ea; --soft: #eaedf2; --field: #cdd4df; --text: #1b2230;
+    --muted: #5b6677; --ok: #137a3e; --warn: #9a5800; --bad: #c9262c; --off: #8b94a3; --on-text: #fff;
+    color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b0e14; --surface: #11151d; --border: #1f2530; --soft: #171c26;
+    --field: #2c3544; --text: #d7dde6; --muted: #8b94a3; --ok: #3dd68c; --warn: #f5a524; --bad: #e5484d; --off: #6b7482;
+    --on-text: #0b0e14; } }
   body { margin: 0; padding: 24px 18px 64px; max-width: 1080px; margin-inline: auto;
-    font: 14px/1.55 -apple-system, "PingFang SC", "Segoe UI", sans-serif; color: #1b2230; background: #f4f6f9; }
-  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 30px 0 10px; color: #1b2230; }
-  p, li { color: #5b6677; } .lead { margin: 0 0 18px; }
-  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dde2ea; border-radius: 10px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eaedf2; vertical-align: top; }
-  th { font-size: 12px; color: #5b6677; font-weight: 500; } tr:last-child td { border-bottom: 0; }
+    font: 14px/1.55 -apple-system, "PingFang SC", "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 30px 0 10px; color: var(--text); }
+  p, li { color: var(--muted); } .lead { margin: 0 0 18px; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--soft); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 500; } tr:last-child td { border-bottom: 0; }
   .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; }
   .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; margin: 1px 2px 1px 0;
-    border: 1px solid #dde2ea; background: #fff; }
-  .enforce { color: #137a3e; border-color: #137a3e; } .shadow { color: #9a5800; border-color: #9a5800; }
-  .off { color: #8b94a3; } .bad { color: #c9262c; } .ok { color: #137a3e; }
-  .empty { padding: 14px; color: #5b6677; } .note { font-size: 12.5px; margin: 8px 0 0; }
-  td:first-child, .pill, .who { white-space: nowrap; } summary { cursor: pointer; color: #5b6677; margin: 10px 0 8px; }
+    border: 1px solid var(--border); background: var(--surface); }
+  .enforce { color: var(--ok); border-color: var(--ok); } .shadow { color: var(--warn); border-color: var(--warn); }
+  .off { color: var(--off); } .bad { color: var(--bad); } .ok { color: var(--ok); }
+  .empty { padding: 14px; color: var(--muted); } .note { font-size: 12.5px; margin: 8px 0 0; }
+  td:first-child, .pill, .who { white-space: nowrap; }
+  summary { cursor: pointer; color: var(--muted); margin: 10px 0 8px; }
   form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 0 0 6px; }
-  label { display: grid; gap: 3px; font-size: 12px; color: #5b6677; }
-  select, button { font: inherit; padding: 7px 11px; border: 1px solid #cdd4df; border-radius: 8px;
-    background: #fff; color: #1b2230; min-height: 36px; }
-  button { background: #1b2230; border-color: #1b2230; color: #fff; cursor: pointer; }
-  details button { background: #c9262c; border-color: #c9262c; }
+  label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+  select, button { font: inherit; padding: 7px 11px; border: 1px solid var(--field); border-radius: 8px;
+    background: var(--surface); color: var(--text); min-height: 36px; }
+  button { background: var(--text); border-color: var(--text); color: var(--on-text); cursor: pointer; }
+  details button { background: var(--bad); border-color: var(--bad); color: #fff; }
   @media (max-width: 640px) { table, thead, tbody, tr, td, th { display: block; } thead { display: none; }
-    tr { padding: 10px 0; border-bottom: 1px solid #eaedf2; } td { border: 0; padding: 2px 10px; } }
+    tr { padding: 10px 0; border-bottom: 1px solid var(--soft); } td { border: 0; padding: 2px 10px; } }
 """
 
 # What a browser shows when nobody is holding the key: the prompt itself, and

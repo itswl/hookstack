@@ -36,7 +36,7 @@ agent 也可以握住控制权：一个令牌，一扇门，每一个动作都�
 
 ![hookprobe 的控制台：一次在 GLM-5.3 上的真实调查，结论在最前面，看到的事实和只能推断的分开写，花费在顶部](docs/img/zh/hookprobe-sessions.png)
 
-![三块看板装在手机上，都像一个 App，底部是毛玻璃标签栏：hookrelay 的告警页，大标题下那句话泛着琥珀色的光，因为有两件事等你处理；hookprobe 的运行页，一个有人批准过的处置步骤和每条命令的输出；hookjudge 的概览](docs/img/zh/hookstack-phones.png)
+![三块看板装在手机上，都像一个 App，底部是毛玻璃标签栏：hookrelay 的现在页，大标题下那句话泛着琥珀色的光，因为有三件事等你处理；hookprobe 的运行页，一个有人批准过的处置步骤和每条命令的输出；hookjudge 的概览](docs/img/zh/hookstack-phones.png)
 
 三块看板都能装到手机上当 App 用，能切换中英文，并跟随系统的浅色或深色；[完整介绍](OVERVIEW.md)（英文）里有全部截图，取自本地真实运行，不是效果图。
 
