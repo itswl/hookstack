@@ -3902,7 +3902,12 @@
   window.addEventListener("hashchange", onRoute);
 
   function afterTokenSaved() { toast(t("st.saved"), "ok"); S.coreSig = ""; refreshActive(); }
-  function afterAdminSaved() { toast(t("st.saved"), "ok"); S.routing = null; if (S.view === "routing") loadRouting(true); }
+  function afterAdminSaved() {
+    toast(t("st.saved"), "ok");
+    S.routing = null;
+    if (S.view === "routing") loadRouting(true);
+    if (S.view === "agents") loadAgents();
+  }
 
   /* ── hookstack token wiring · keep this block identical in all three pages ── */
   /* Three services had three ways to type the same kind of secret: an input box
