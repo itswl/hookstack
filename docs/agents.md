@@ -166,7 +166,10 @@ What a person is owed while that happens, and has:
 - **Their own cards never wait.** A hand-over or a wake names its author and is
   somebody asking for a person. Nor does `critical`, unless the config names it.
 - **They can see it and end it.** The pipe's board shows a card as held, and by
-  whom, with a button that sends it now.
+  whom, with a button that sends it now — on its **now** page under what is
+  happening, and on its **agents** page, which gathers everything an agent did
+  through the pipe: what it pressed, the cards it holds or withheld, and the
+  routing changes it proposed, each drawn with the agent's own mark.
 - **What an agent withheld is on the record three times**: on the board with
   its reason and the same button, on the alert's own chain as that agent's
   press, and in the handover brief by name.
