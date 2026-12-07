@@ -64,21 +64,30 @@ self-alarm goes straight to an operator bot.
 
 ![hookrelay ledger: every event with its decision chain, its deliveries, and what came back](docs/img/hookrelay-ledger.png)
 
-The ledger is the forensic view. The open alert shows its decision gate by
-gate, both deliveries, and what came back: the verdict a second later, the
-report three seconds after. The red squares above it are deliveries that
-failed while the chat was down; the silenced Kafka alert below was recorded
-and ignored.
+The ledger is the forensic view. The open event shows its decision gate by
+gate, both deliveries, and what came back: the verdict a second later. The two
+red squares are deliveries that gave up while the chat was down, each with its
+retry beside it.
 
-![hookrelay's board: one sentence on whether anything waits on you, four numbers, and one row per alert — in flight, a delivery that failed, cards waiting on you, a recovery — each with its seven stages](docs/img/hookrelay-timeline.png)
+![the pipe's now page: one sentence — six things are waiting — beside the day's activity, then only what needs a person, what broke, what is moving without one (a card an agent holds, an investigation still running), and what an agent withheld](docs/img/hookrelay-timeline.png)
 
-The board reads the same ledger like an inbox. One sentence says what waits on
-you, four numbers open the list pre-filtered, and every row is one alert with
-seven stages: received, judged, notified, investigated, a person, condition,
-fix. In this run one alert is in flight, one failed to deliver, seven wait on
-you, one was ruled useful, one recovered and one fix held; the picture is the
-top of that list. A row opens the alert's whole story in a drawer, down to the
-bytes of both directions and the audit record.
+The board reads the same ledger like an inbox, and answers four questions, a
+page each. **Now** is the picture: one sentence and the day's activity in one
+card, then only what a person can act on or should know — what waits on a
+press, what broke, what is moving without anyone (handed to a node, an
+approved fix awaiting its condition, a card an agent is holding), what an
+agent withheld. **Alerts** is every alert with its seven stages; a row opens
+the alert's whole story in a drawer, down to the bytes of both directions and
+the audit record. **Agents** gathers what the agents did through this pipe.
+**System** holds the four pages below.
+
+![the pipe's agents page: a routing change an agent proposed, with its reason and its diff; the card it withheld, with its reason and a button that sends it now; the cards it holds; what each agent pressed in the last day](docs/img/hookrelay-agents.png)
+
+The agents page is what the other shift did, read from what the pipe already
+holds: what each agent pressed, the cards it holds or withheld, and the
+routing changes it proposed. The change is decided on its card in the chat, by
+a press that names the file it was proposed against; what an agent may do at
+all is set on the operator's door, and the page says so.
 
 ## hookjudge: the judge
 
@@ -270,7 +279,7 @@ would), the condition ending, the fix held.
 
 ## On a phone
 
-![the three boards at a phone's width, each with its tab bar along the bottom edge: the pipe's attention entry under its large title, its sentence glowing amber, the investigator's actions page under its runtime group with the procedure a person approved and what each command printed, and the judge's board](docs/img/hookstack-phones.png)
+![the three boards at a phone's width, each with its tab bar along the bottom edge: the pipe's now page under its large title, its sentence glowing amber, the investigator's actions page under its runtime group with the procedure a person approved and what each command printed, and the judge's board](docs/img/hookstack-phones.png)
 
 The same three boards at a phone's width, from a run of the rehearsal above.
 Each installs as an app and is laid out as one: a frosted tab bar along the

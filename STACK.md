@@ -39,7 +39,7 @@ docker compose up -d --build
 
 | where | what |
 | --- | --- |
-| http://127.0.0.1:8100/ | the pipe's board (alerts · ledger · deliveries · silences · routing · help) |
+| http://127.0.0.1:8100/ | the pipe's board (now · alerts · agents · system: deliveries, silences, routing, ledger · help) |
 | http://127.0.0.1:8200/ | the brain's board (board · verdicts · review · help: what it judged, by which route, what it cost, what failed to come back) |
 | http://127.0.0.1:8088/ui | the investigator's console (work · sessions · approvals · knowledge · runtime · help) |
 | http://127.0.0.1:8400/ | the operator's door: who may act, on what, and what was done. A browser asks for the admin key itself — `demo-admin-secret` unless `.env` sets `HOOKSTACK_ADMIN_TOKEN` |

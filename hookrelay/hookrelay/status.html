@@ -35,6 +35,16 @@
     --bg: #0b0e14; --surface: #11151d; --border: #1f2530; --border-soft: #171c26;
     --text: #d7dde6; --muted: #8b94a3; --accent: #4c8dff;
     --ok: #3dd68c; --warn: #f5a524; --bad: #e5484d;
+    /* Marks (2026-12-07): the fill of a bar, a dot or a swatch, never text.
+       The three above are tuned for READING at 4.5:1; a fill is read against
+       the fill beside it, so it has its own set, every pair checked for the
+       common colour-vision deficiencies with the dataviz validator. The text
+       amber and red were ΔE 2.7 apart for a deuteranope on a white page: a
+       "needs you" bar and a "problem" bar that looked the same. */
+    --mark-ok: #31b977; --mark-warn: #d98a0e; --mark-bad: #e5484d; --mark-info: #4c8dff;
+    /* An agent: a name the operator's door gave, never a person's. Checked
+       against the four marks and the accent, so it is not read as a state. */
+    --agent: #c77dbf;
     /* The surfaces between those, and the depth under a drawer or a dialog. */
     --surface-2: #161b25; --hover: #19202c; --code: #080b10; --radius: 14px;
     --seg-track: #161b25; --seg-pill: #2c3544;
@@ -71,6 +81,8 @@
     --bg: #f4f6f9; --surface: #ffffff; --border: #dde2ea; --border-soft: #eaedf2;
     --text: #1b2230; --muted: #5b6677; --accent: #2160d6;
     --ok: #137a3e; --warn: #9a5800; --bad: #c9262c;
+    --mark-ok: #137a3e; --mark-warn: #cc8400; --mark-bad: #c9262c; --mark-info: #2160d6;
+    --agent: #a2479c;
     --surface-2: #f1f4f8; --hover: #f4f7fb; --code: #f6f8fa;
     --seg-track: #e7ebf1; --seg-pill: #ffffff;
     --border-strong: #c5cdd9; --ring: #c2cad6; --well: #f7f9fc; --code-text: #243042;
@@ -116,6 +128,9 @@
   .tab.active .count { color: var(--accent); }
   .tab-group-label [data-icon] { display: none; }
   .tab-group-label[data-view] { cursor: pointer; }
+  /* A group's own count is for the phone, where its pages fold into one cell
+     (2026-12-07): on a desk each page in the group shows its own. */
+  .tab-group-label .count { display: none; }
   /* The large title and the group's pages, which the app shell draws on a phone
      (below); a desk has the strip, and neither. */
   .ltitle, .subseg, .top-title { display: none; }
@@ -148,12 +163,12 @@
       background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
     .wrap > .tabs > .tab.active svg.i, .wrap > .tabs .tab-group:has(> .tab.active) > .tab-group-label svg.i { stroke-width: 2; }
     .wrap > .tabs > .tab:active [data-icon], .wrap > .tabs .tab-group-label:active [data-icon] { transform: scale(.88); }
-    .wrap > .tabs > .tab .count { position: absolute; top: 1px; left: calc(50% + 7px); margin: 0; min-width: 17px; height: 17px;
+    .wrap > .tabs > .tab .count, .wrap > .tabs .tab-group-label .count { display: block; position: absolute; top: 1px; left: calc(50% + 7px); margin: 0; min-width: 17px; height: 17px;
       padding: 0 5px; border-radius: 999px; font-size: 10.5px; font-weight: 650; line-height: 17px; text-align: center;
       background: var(--surface-2); color: var(--muted); box-shadow: 0 0 0 2px var(--bg); }
-    .wrap > .tabs > .tab .count:empty { display: none; }
-    .wrap > .tabs > .tab .count.warn { background: var(--warn); color: var(--bg); }
-    .wrap > .tabs > .tab .count.bad { background: var(--bad); color: var(--bg); }
+    .wrap > .tabs > .tab .count:empty, .wrap > .tabs .tab-group-label .count:empty { display: none; }
+    .wrap > .tabs > .tab .count.warn, .wrap > .tabs .tab-group-label .count.warn { background: var(--warn); color: var(--bg); }
+    .wrap > .tabs > .tab .count.bad, .wrap > .tabs .tab-group-label .count.bad { background: var(--bad); color: var(--bg); }
     /* A bar fixed to the bottom edge is in the way of a keyboard: the phone
        lifts it over the composer the keyboard opened for (why a fixed bar was
        turned down on 2026-10-06). While a field is typed in, the bar steps
@@ -313,16 +328,16 @@
   .bar { flex: 1 1 0; display: flex; flex-direction: column-reverse; gap: 1px; min-width: 0; border-radius: 2px; }
   .bar i { display: block; border-radius: 3px; flex: 0 0 auto; transform-origin: bottom; animation: grow .6s var(--ease) both; }
   @keyframes grow { from { transform: scaleY(0); } }
-  .bar i.bad { background: var(--bad); } .bar i.warn { background: var(--warn); }
-  .bar i.rest { background: var(--accent); opacity: .8; }
+  .bar i.bad { background: var(--mark-bad); } .bar i.warn { background: var(--mark-warn); }
+  .bar i.rest { background: var(--mark-info); }
   .bar i.quiet { background: var(--muted); opacity: .25; }
   .bar i.z { background: var(--border); height: 2px; }
   .bar:hover i { opacity: 1; }
   .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; font-family: var(--mono); margin-top: 6px; }
   .legend { display: flex; gap: 14px; color: var(--muted); font-size: 11.5px; margin-top: 8px; flex-wrap: wrap; }
   .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
-  .legend .lb::before { background: var(--bad); } .legend .lw::before { background: var(--warn); }
-  .legend .la::before { background: var(--accent); } .legend .lq::before { background: var(--muted); opacity: .4; }
+  .legend .lb::before { background: var(--mark-bad); } .legend .lw::before { background: var(--mark-warn); }
+  .legend .la::before { background: var(--mark-info); } .legend .lq::before { background: var(--muted); opacity: .4; }
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
   .tile { text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; box-shadow: var(--elev); transition: box-shadow .25s var(--ease), transform .25s var(--ease), border-color .2s, background-color .2s; }
   .tile:active { transform: scale(.975); }
@@ -483,9 +498,22 @@
   #tokenbar svg.i { color: var(--warn); width: 20px; height: 20px; }
   #tokenbar .tb-text b { display: block; font-size: 14px; }
   #tokenbar .tb-text span { color: var(--muted); font-size: 12.5px; }
+  /* Who did it, when it was an agent (2026-12-07): the name the operator's
+     door gave, in the agent's colour and behind its glyph, so a press, a hold
+     or a proposal by an agent never reads as a person's. A person stays plain
+     text — the glyph and the "agent:" in the name carry it without colour. */
+  .who { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: baseline; padding: 0 7px 0 5px; border-radius: 999px;
+    font-size: .92em; font-weight: 560; line-height: 1.55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--agent); background: color-mix(in srgb, var(--agent) 11%, transparent); border: 1px solid color-mix(in srgb, var(--agent) 28%, transparent); }
+  .who svg.i { width: 12px; height: 12px; stroke-width: 2; }
+  /* Where the reader left off: a list draws this line between what arrived
+     since the last visit and what was already there to see. */
+  .since { display: flex; align-items: center; gap: 10px; padding: 6px 16px; color: var(--accent); font-size: 12px; font-weight: 600;
+    background: color-mix(in srgb, var(--accent) 5%, var(--surface)); border-bottom: 1px solid var(--border-soft); }
+  .since::before, .since::after { content: ""; flex: 1 1 auto; height: 1px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
   /* ── shared by the judge and the investigator ── */
-  .bar i.ok { background: var(--ok); }
-  .legend .lo::before { background: var(--ok); }
+  .bar i.ok { background: var(--mark-ok); }
+  .legend .lo::before { background: var(--mark-ok); }
   .kv { display: grid; grid-template-columns: minmax(120px, 230px) minmax(0, 1fr); gap: 6px 16px; font-size: 13px; }
   .kv .k { color: var(--muted); font-family: var(--mono); font-size: 12px; }
   .kv .v { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
@@ -591,17 +619,17 @@
   .row .inc:hover { color: var(--text); border-color: var(--accent); }
   .dots { display: inline-flex; gap: 4px; align-items: center; }
   .dots i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ring); display: block; }
-  .dots i.done { background: var(--accent); border-color: var(--accent); }
-  .dots i.ok { background: var(--ok); border-color: var(--ok); }
-  .dots i.warn { background: var(--warn); border-color: var(--warn); }
-  .dots i.bad { background: var(--bad); border-color: var(--bad); }
+  .dots i.done { background: var(--mark-info); border-color: var(--mark-info); }
+  .dots i.ok { background: var(--mark-ok); border-color: var(--mark-ok); }
+  .dots i.warn { background: var(--mark-warn); border-color: var(--mark-warn); }
+  .dots i.bad { background: var(--mark-bad); border-color: var(--mark-bad); }
   .tl-item { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 12px; }
   .tl-rail { display: flex; flex-direction: column; align-items: center; }
   .tl-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ring); background: var(--bg); margin-top: 3px; flex: 0 0 auto; }
-  .tl-item.done .tl-dot { background: var(--accent); border-color: var(--accent); }
-  .tl-item.ok .tl-dot { background: var(--ok); border-color: var(--ok); }
-  .tl-item.warn .tl-dot { background: var(--warn); border-color: var(--warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 22%, transparent); }
-  .tl-item.bad .tl-dot { background: var(--bad); border-color: var(--bad); }
+  .tl-item.done .tl-dot { background: var(--mark-info); border-color: var(--mark-info); }
+  .tl-item.ok .tl-dot { background: var(--mark-ok); border-color: var(--mark-ok); }
+  .tl-item.warn .tl-dot { background: var(--mark-warn); border-color: var(--mark-warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--mark-warn) 22%, transparent); }
+  .tl-item.bad .tl-dot { background: var(--mark-bad); border-color: var(--mark-bad); }
   .tl-line { width: 2px; flex: 1 1 auto; background: var(--border); margin: 4px 0; min-height: 12px; }
   .tl-item:last-child .tl-line { visibility: hidden; }
   .tl-body { padding-bottom: 22px; min-width: 0; }
@@ -657,7 +685,7 @@
   .lg .lg-out { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lg .lg-dl { display: inline-flex; gap: 3px; }
   .lg .lg-dl i { width: 8px; height: 8px; border-radius: 2px; background: var(--border); display: block; }
-  .lg .lg-dl i.sent { background: var(--ok); } .lg .lg-dl i.queued { background: var(--warn); } .lg .lg-dl i.dead { background: var(--bad); } .lg .lg-dl i.held { background: var(--warn); } .lg .lg-dl i.withheld { background: var(--muted); }
+  .lg .lg-dl i.sent { background: var(--mark-ok); } .lg .lg-dl i.queued { background: var(--mark-warn); } .lg .lg-dl i.dead { background: var(--mark-bad); } .lg .lg-dl i.held { background: var(--mark-warn); } .lg .lg-dl i.withheld { background: var(--muted); }
   .lg-body { padding: 4px 16px 16px 16px; border-top: 1px solid var(--border-soft); background: var(--well); }
   .lg-body h4 { margin: 14px 0 6px; font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
   .steps { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
@@ -682,6 +710,74 @@
     .flow { grid-template-columns: 1fr; }
     .lg > summary { grid-template-columns: 96px minmax(0, 1fr) auto; }
     .lg .src, .lg .lg-out { display: none; }
+  }
+
+  /* ── now: the one card that answers, then what needs a person (2026-12-07) ── */
+  /* The sentence and the day's activity are one card: they are one answer. */
+  /* The sentence stays a direct child of its panel, which is what lights the
+     panel in the colour of what it says (the components block). */
+  .now-card { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-areas: "head chart" "sub chart" "acts chart"; column-gap: 28px; align-content: center; margin-bottom: 6px; }
+  .now-card > .headline { grid-area: head; align-self: end; }
+  .now-card > .headline-sub { grid-area: sub; }
+  .now-card > .hero-actions { grid-area: acts; align-self: start; }
+  .now-card > .now-chart { grid-area: chart; align-self: center; min-width: 0; }
+  .sec-h { display: flex; align-items: baseline; gap: 8px; margin: 24px 2px 10px; font-size: 13px; font-weight: 650; color: var(--muted); letter-spacing: .02em; }
+  .sec-h .n { font-family: var(--num); font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text); font-size: 14px; }
+  .sec-h .rule { flex: 1 1 auto; height: 1px; background: var(--border-soft); align-self: center; }
+  .sec-h .act { font-size: 12.5px; font-weight: 500; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+  /* A decision: who is asking, what, since when, and what can be done from here. */
+  .need { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 16px 12px; margin-bottom: 10px; box-shadow: var(--elev); }
+  .need.warn { border-color: color-mix(in srgb, var(--warn) 34%, var(--border)); }
+  .need.bad { border-color: color-mix(in srgb, var(--bad) 34%, var(--border)); }
+  .need-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .need-title { flex: 1 1 auto; min-width: 0; font-weight: 640; font-size: 14.5px; letter-spacing: -.006em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .need-title:hover { color: var(--accent); }
+  .need-top .src { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .need-said { margin-top: 7px; font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+  .need-said b { font-weight: 600; }
+  .need-fine { margin-top: 4px; color: var(--muted); font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .need-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 11px; }
+  .need-acts .hint { color: var(--muted); font-size: 12px; }
+  .need .clock { font-family: var(--num); font-variant-numeric: tabular-nums; font-weight: 640; }
+  .now-more { display: flex; justify-content: center; margin-top: 12px; }
+  /* ── agents: what the other shift did through this pipe ── */
+  .ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+  .ag { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 16px; box-shadow: var(--elev); min-width: 0; }
+  .ag-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .ag-head .who { font-size: 13.5px; }
+  .ag-line { margin-top: 8px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+  .ag-kinds { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .ag-kinds span { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .ag-kinds b { color: var(--text); font-family: var(--num); font-variant-numeric: tabular-nums; font-weight: 600; margin-left: 4px; }
+  .ag-fine { margin-top: 7px; color: var(--muted); font-size: 12px; }
+  .prop-diff { margin: 9px 0 2px; padding: 9px 12px; background: var(--code); border: 1px solid var(--border); border-radius: 10px; font-family: var(--mono); font-size: 12px; line-height: 1.55;
+    white-space: pre-wrap; overflow-wrap: anywhere; color: var(--code-text); max-height: 240px; overflow: auto; }
+  .prop-diff .add { color: var(--ok); } .prop-diff .del { color: var(--bad); } .prop-diff .ctx { color: var(--muted); }
+  /* ── the story's head: the seven stages in words, and the one move it offers ── */
+  .dr-stages { display: flex; gap: 4px; margin: 12px 0 0; }
+  .dr-stages:empty { display: none; }
+  .dr-stages span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 10.5px; color: var(--muted); padding: 5px 1px 6px; border-radius: 8px;
+    background: var(--surface-2); border: 1px solid var(--border-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dr-stages span i { display: block; width: 7px; height: 7px; border-radius: 50%; margin: 0 auto 4px; border: 1.5px solid var(--ring); }
+  .dr-stages span.done i { background: var(--mark-info); border-color: var(--mark-info); }
+  .dr-stages span.ok i { background: var(--mark-ok); border-color: var(--mark-ok); }
+  .dr-stages span.warn i { background: var(--mark-warn); border-color: var(--mark-warn); }
+  .dr-stages span.bad i { background: var(--mark-bad); border-color: var(--mark-bad); }
+  .dr-stages span:not(.done):not(.ok):not(.warn):not(.bad) { opacity: .6; }
+  .dr-foot { flex: 0 0 auto; display: flex; gap: 8px; justify-content: flex-end; padding: 10px calc(22px + var(--safe-right)) calc(10px + var(--safe-bottom)) 22px;
+    border-top: 1px solid var(--hairline); background: var(--glass); -webkit-backdrop-filter: saturate(1.8) blur(22px); backdrop-filter: saturate(1.8) blur(22px); }
+  @media (max-width: 1000px) {
+    .now-card { grid-template-columns: 1fr; grid-template-areas: "head" "sub" "acts" "chart"; }
+    .now-card > .now-chart { margin-top: 16px; }
+  }
+  @media (max-width: 640px) {
+    /* On a phone the title takes a line of its own under the state and the door. */
+    .need-top { flex-wrap: wrap; row-gap: 6px; }
+    .need-top .src { margin-left: auto; }
+    .need-title { order: 3; flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; }
+    .need-acts .btn { height: 34px; }
+    .dr-foot .btn { flex: 1 1 auto; justify-content: center; height: 44px; font-size: 15px; border-radius: 12px; }
+    .dr-stages span { font-size: 10px; }
   }
 </style>
 </head>
@@ -719,22 +815,33 @@
   </div>
 
   <nav class="tabs" id="tabs" aria-label="sections">
+    <button class="tab" data-view="now" type="button"><span data-icon="pulse"></span><span data-t="tab.now"></span><span class="count"></span></button>
     <button class="tab" data-view="alerts" type="button"><span data-icon="bell"></span><span data-t="tab.alerts"></span><span class="count"></span></button>
-    <button class="tab" data-view="ledger" type="button"><span data-icon="list"></span><span data-t="tab.ledger"></span><span class="count"></span></button>
-    <button class="tab" data-view="deliveries" type="button"><span data-icon="send"></span><span data-t="tab.deliveries"></span><span class="count"></span></button>
-    <button class="tab" data-view="silences" type="button"><span data-icon="mute"></span><span data-t="tab.silences"></span><span class="count"></span></button>
-    <button class="tab" data-view="routing" type="button"><span data-icon="route"></span><span data-t="tab.routing"></span><span class="count"></span></button>
+    <button class="tab" data-view="agents" type="button"><span data-icon="bot"></span><span data-t="tab.agents"></span><span class="count"></span></button>
+    <span class="tab-group"><span class="tab-group-label" data-view="deliveries" role="button"><span data-icon="sliders"></span><span data-t="tab.group.system"></span><span class="count"></span></span>
+      <button class="tab" data-view="deliveries" type="button"><span data-icon="send"></span><span data-t="tab.deliveries"></span><span class="count"></span></button>
+      <button class="tab" data-view="silences" type="button"><span data-icon="mute"></span><span data-t="tab.silences"></span><span class="count"></span></button>
+      <button class="tab" data-view="routing" type="button"><span data-icon="route"></span><span data-t="tab.routing"></span><span class="count"></span></button>
+      <button class="tab" data-view="ledger" type="button"><span data-icon="list"></span><span data-t="tab.ledger"></span><span class="count"></span></button>
+    </span>
     <button class="tab" data-view="help" type="button"><span data-icon="help"></span><span data-t="tab.help"></span><span class="count"></span></button>
   </nav>
 
+  <!-- The board answers four questions, one page each (2026-12-07): what needs
+       me (now), what happened (alerts), what the agents are doing (agents), and
+       whether the machinery is well (the system group). -->
+  <section class="view" id="view-now" hidden>
+    <div class="panel now-card" id="nowCard"></div>
+    <div id="nowBody"></div>
+  </section>
+
   <section class="view" id="view-alerts" hidden>
-    <div class="hero"><div class="panel" id="heroMain"></div><div class="panel" id="heroChart"></div></div>
-    <div class="tiles" id="tiles"></div>
-    <div class="banners" id="banners"></div>
     <div class="filters" id="filters"></div>
     <div class="list" id="list"></div>
     <p class="note" id="listNote"></p>
   </section>
+
+  <section class="view" id="view-agents" hidden><div id="agentsBox"></div></section>
 
   <section class="view" id="view-ledger" hidden>
     <div class="view-head"><h2 data-t="ledger.title"></h2><p data-t="ledger.hint"></p></div>
@@ -759,8 +866,11 @@
       <p>hookrelay 是整个 hookstack 唯一的入口，也是唯一的出口。各种监控系统的 webhook 从这里进来，被整理成统一格式、去重、按规则交给判官（hookjudge）和调查员（hookprobe）；它们的结论再从这里做成卡片，发到飞书、钉钉或任何 webhook。它刻意不读告警内容，只对流程负责：每条消息都有账，每次投递都有结果。</p>
 
       <h2 id="help-read">这个页面怎么读</h2>
+      <p>页面回答四个问题，一页一个：<b>现在</b>有没有事要我；<b>告警</b>发生了什么；<b>代理</b>在做什么；<b>系统</b>管道本身好不好。</p>
+      <h3>现在</h3>
+      <p>顶部一句话告诉你现在有没有事要你处理，旁边是过去 24 小时的活动。下面只放要你过目的：<b>需要你</b>是卡片提了问还没人按、修复后续卡住了，或者有东西坏了；<b>正在进行</b>是交给判官或调查员还没回音的、批准了在等条件回应的，以及代理扣着的卡片（到点自动发出，你也可以现在就发）；<b>值得知道</b>是代理扣下的卡片和管道自己报告的情况；最后是最新几条。列表里那条“上次看到这里”的线，是你上次离开这个页面的时刻，线上面的是之后来的。卡片上的按钮在聊天里按，看板不替你按。</p>
       <h3>告警</h3>
-      <p>顶部一句话告诉你现在有没有事要你处理，旁边是过去 24 小时的活动。下面每一行是一条告警，连同它引出的所有后续：判定、卡片、调查报告、谁回应了它（人在卡片上按，或代理经操作门按）、恢复和修复结论。左边的标签说它现在的状态：</p>
+      <p>每一行是一条告警，连同它引出的所有后续：判定、卡片、调查报告、谁回应了它（人在卡片上按，或代理经操作门按，代理的名字带着它的标记）、恢复和修复结论。左边的标签说它现在的状态：</p>
       <table>
         <tr><th>标签</th><th>意思</th><th>要你做什么</th></tr>
         <tr><td><span class="pill warn">待处理</span></td><td>卡片提了问，还没人按</td><td>去飞书里按，或者点开看看</td></tr>
@@ -772,14 +882,17 @@
       </table>
       <p>每行右下角的小圆点是七个阶段：收到、判定、通知、调查、回应、恢复、修复。实心的是发生过的，黄色是在等人，绿色是好结果，红色是坏结果，空心的是没发生。没有部署判官的环境不显示"判定"。心跳、重复、静默期内这类安静事件默认不显示，勾选"显示安静事件"就能看到。</p>
       <p>点任意一行，右侧会滑出这条告警的完整经过：每个阶段发生了什么、调查报告全文、改动 diff、受阻项和建议步骤，还有每一次投递、原始内容和审计记录。按 Esc 或点空白处关闭，浏览器的后退键也能关。</p>
-      <h3>流水</h3>
-      <p>按事件原样记账的查账视图：每条事件逐道闸门的决策过程、投到了哪里、回来了什么。排查"为什么这条没发出去"时用它。</p>
+      <h3>代理</h3>
+      <p>代理经操作门在这条管道上做了什么：近 24 小时按了什么、扣着或扣下了哪些卡片、提了哪些路由变更（看变更需要管理口令）。路由变更在聊天里的卡片上应用；代理能做什么，在操作门上设定，不在这里。</p>
+      <p>下面四页在<b>系统</b>里：投递、静默、路由、流水。</p>
       <h3>投递</h3>
       <p>各渠道的送达情况、放弃重试的投递（可以一键重试）、熔断状态，以及"没人打开的卡片"：页面会去问飞书桥哪些卡片还没人看，只在你点按钮时才问。</p>
       <h3>静默</h3>
       <p>正在生效的静默和新建静默。被静默的事件仍然会记账，只是不投递。在告警详情里也可以直接静默它的来源。</p>
       <h3>路由</h3>
       <p>入口、闸门、出口组成的流转图，结构上的隐患会在最上面标出来；下面是配置文件编辑器和试运行。这一页需要管理口令。</p>
+      <h3>流水</h3>
+      <p>按事件原样记账的查账视图：每条事件逐道闸门的决策过程、投到了哪里、回来了什么。排查"为什么这条没发出去"时用它。</p>
 
       <h2 id="help-search">搜索</h2>
       <p>在顶部搜索框里输入文字，会按标题筛选告警。粘贴一个事件号（如 742）、关联号（hr-742）、会话（probe:watch:742）、工作号或飞书卡片号（om_ 开头）再按回车，会直接打开那条告警。</p>
@@ -801,6 +914,7 @@
         <tr><td><code>GET /status</code> · <code>GET /timeline</code></td><td>这个页面读的数据：最近的事件及其决策和投递；同样的事件按告警归成链</td></tr>
         <tr><td><code>GET /trace/{id}</code> · <code>GET /audit/{id}</code></td><td>一条告警的完整经过，包括双向字节；<code>{id}</code> 可以是事件号、<code>hr-…</code>、会话、工作号或卡片号。以及同一操作的审计记录，只含摘要</td></tr>
         <tr><td><code>GET /unseen</code></td><td>没人打开的卡片，现问飞书桥（读取口令）</td></tr>
+        <tr><td><code>GET /attention</code> · <code>GET /config/proposals</code></td><td>代理页读的数据：谁在什么时候按了什么（读取口令）；代理提出的路由变更和它们的结果（管理口令）</td></tr>
         <tr><td><code>GET /live</code></td><td>页面的更新通知：账本每次写入推一条 <code>changed</code>，所以页面不用定时刷新</td></tr>
         <tr><td><code>POST /explain/{source}</code> · <code>GET /topology</code></td><td>试运行：这条内容会被送到哪里；以及整张路由图（管理口令）</td></tr>
         <tr><td><code>GET/PUT /config</code> · <code>POST /config/reload</code></td><td>读取、替换、从文件重载配置（管理口令）</td></tr>
@@ -827,8 +941,11 @@
       <p>hookrelay is the family's only front door for alerts, and its only way out. Webhooks from every monitoring system arrive here, are normalized, de-duplicated and routed to the judge (hookjudge) and the investigator (hookprobe); what they conclude comes back through here and is dressed as a card for Feishu, DingTalk or any webhook. It is deliberately content-blind and answers for the mechanics: every message accounted for, every delivery with an outcome.</p>
 
       <h2>Reading this page</h2>
+      <p>The board answers four questions, one page each: <b>Now</b> — does anything need me; <b>Alerts</b> — what happened; <b>Agents</b> — what the agents are doing; <b>System</b> — is the pipe itself well.</p>
+      <h3>Now</h3>
+      <p>The sentence at the top says whether anything needs you, beside a day of activity. Below it only what is worth your eyes: <b>Needs you</b> is a card that asked and nobody pressed, follow-up work that is blocked, or something that broke; <b>Happening</b> is what was handed to the judge or the investigator and has not come back, a fix approved and waiting on the condition, and the cards an agent is holding (they go out on their own when their time comes, or now if you send them); <b>Worth knowing</b> is the cards an agent withheld and what the pipe says about itself; then the latest few. The line “You left off here” in a list is the moment you last left this page: what is above it came after. A card's buttons are pressed in the chat; the board does not press them for you.</p>
       <h3>Alerts</h3>
-      <p>The sentence at the top says whether anything needs you, beside a day of activity. Each row below is one alert and everything that followed it: the verdict, the cards, the investigation, who answered it (a person from a card, or an agent through the operator’s door), the recovery and the verdict on a fix. The label on the left is where it stands now:</p>
+      <p>Each row is one alert and everything that followed it: the verdict, the cards, the investigation, who answered it (a person from a card, or an agent through the operator’s door, its name drawn with its mark), the recovery and the verdict on a fix. The label on the left is where it stands now:</p>
       <table>
         <tr><th>Label</th><th>Means</th><th>What to do</th></tr>
         <tr><td><span class="pill warn">Needs you</span></td><td>a card asked something and nobody pressed</td><td>press it in the chat, or open the alert</td></tr>
@@ -840,14 +957,17 @@
       </table>
       <p>The small dots are seven stages: received, judged, notified, investigated, answered, condition, fix. Filled means it happened, amber waits on a person, green is a good outcome, red a bad one, hollow did not happen. A deployment without a judge does not show the judged stage. Quiet events — ticks, repeats, anything inside a silence — are hidden unless you tick “Show quiet events”.</p>
       <p>Click any row and its whole story slides in from the right: what each stage did, the full report, the change as a diff, what blocked a step and what was proposed, every delivery, the raw bytes and the audit record. Esc, a click outside or the browser's back button closes it.</p>
-      <h3>Ledger</h3>
-      <p>The forensic view: every event as recorded, its decision gate by gate, where it went and what came back. The place to answer “why did this one not go out”.</p>
+      <h3>Agents</h3>
+      <p>What agents did on this pipe through the operator’s door: what they pressed in the last 24 hours, the cards they hold or withheld, and the routing changes they proposed (those need the admin token to read). A routing change is applied on its card in the chat; what an agent may do is set on the operator’s door, not here.</p>
+      <p>The four pages below live under <b>System</b>: Deliveries, Silences, Routing, Ledger.</p>
       <h3>Deliveries</h3>
       <p>How each channel is doing, the deliveries that gave up (retry them in one click), the circuit breakers, and the cards nobody opened — asked of the chat bridge only when you press the button.</p>
       <h3>Silences</h3>
       <p>The silences in force, and a form for a new one. Silenced events still land in the ledger; only their delivery stops. An alert's story can silence its source directly.</p>
       <h3>Routing</h3>
       <p>Doors, gates and exits, with the structural hazards named at the top; then the config editor and a dry run. Needs the admin token.</p>
+      <h3>Ledger</h3>
+      <p>The forensic view: every event as recorded, its decision gate by gate, where it went and what came back. The place to answer “why did this one not go out”.</p>
 
       <h2>Search</h2>
       <p>Type in the search box to filter alerts by title. Paste an event id (742), a correlation (hr-742), a session (probe:watch:742), a work id or a card's platform id (om_…) and press Enter to open that alert directly.</p>
@@ -869,6 +989,7 @@
         <tr><td><code>GET /status</code> · <code>GET /timeline</code></td><td>What this page reads: recent events with their decisions and deliveries; the same events gathered into chains</td></tr>
         <tr><td><code>GET /trace/{id}</code> · <code>GET /audit/{id}</code></td><td>One alert's whole journey, bytes of both directions included — <code>{id}</code> is an event id, <code>hr-…</code>, a session key, a work id or a card's platform id; and the same operation as an accountability record with digests instead of bytes</td></tr>
         <tr><td><code>GET /unseen</code></td><td>Cards nobody opened, asked of the chat bridge on demand (read token)</td></tr>
+        <tr><td><code>GET /attention</code> · <code>GET /config/proposals</code></td><td>What the agents page reads: who pressed what, and when (read token); the routing changes agents proposed and how each was decided (admin)</td></tr>
         <tr><td><code>GET /live</code></td><td>This page's wake-up line: one <code>changed</code> per ledger write, so the page keeps no clock</td></tr>
         <tr><td><code>POST /explain/{source}</code> · <code>GET /topology</code></td><td>Dry run: where this payload would go; and the whole routing graph (admin)</td></tr>
         <tr><td><code>GET/PUT /config</code> · <code>POST /config/reload</code></td><td>Read, replace and hot-reload the config (admin)</td></tr>
@@ -903,6 +1024,7 @@
       <button class="btn ghost sm" id="drClose" type="button" data-tt="drawer.close"><span data-icon="x"></span></button>
     </div>
     <div class="dr-meta" id="drMeta"></div>
+    <div class="dr-stages" id="drStages"></div>
     <div class="dr-actions" id="drActions"></div>
     <nav class="tabs" id="drTabs">
       <button class="tab active" data-dtab="story" type="button"></button>
@@ -912,6 +1034,7 @@
     </nav>
   </div>
   <div class="dr-body" id="drBody"></div>
+  <div class="dr-foot" id="drFoot" hidden></div>
 </aside>
 
 <aside class="drawer narrow" id="settings" aria-hidden="true">
@@ -954,6 +1077,9 @@
   "lang.other": "中文",
   "settings.open": "Settings",
   "tab.alerts": "Alerts",
+  "tab.now": "Now",
+  "tab.agents": "Agents",
+  "tab.group.system": "system",
   "tab.ledger": "Ledger",
   "tab.deliveries": "Deliveries",
   "tab.silences": "Silences",
@@ -974,6 +1100,51 @@
   "hero.sub": "Last 24 hours: {alerts} alerts · {ended} ended well · {cost} spent",
   "hero.show_waiting": "Show what is waiting",
   "hero.show_problems": "Show the problems",
+  "now.needs": "Needs you",
+  "now.problems": "Problems",
+  "now.happening": "Happening",
+  "now.worth": "Worth knowing",
+  "now.latest": "Latest",
+  "now.all": "All alerts",
+  "now.more": "{n} more on the alerts page",
+  "now.open": "Open the story",
+  "now.in_chat": "Its buttons are pressed on the card in the chat.",
+  "now.held": "{who} is holding this card · it goes out on its own at {t}",
+  "now.held_open": "Waiting for an agent to take it · it goes out on its own at {t}",
+  "now.withheld": "{who} withheld this card: it goes out only if a person sends it",
+  "now.note": "“{note}”",
+  "now.sent.one": "1 delivery is on its way",
+  "now.sent.other": "{n} deliveries are on their way",
+  "since.line": "You left off here · {t}",
+  "ag.title": "What the agents did through this pipe",
+  "ag.hint": "What they pressed, the cards they hold or withheld, the routing changes they proposed. What an agent may do is set on the operator's door.",
+  "ag.waiting": "Waiting on you",
+  "ag.holding": "Holding now",
+  "ag.seen": "Agents in the last 24 hours",
+  "ag.decided": "Routing changes decided lately",
+  "ag.none": "No agent has pressed, held or proposed anything here in the last 24 hours.",
+  "ag.locked": "Routing changes an agent proposed are shown with the admin token, because they show the config.",
+  "ag.door": "An agent's grants and their rungs are set on the operator's door, not here.",
+  "ag.door_open": "Open the operator's door",
+  "ag.presses.one": "1 press",
+  "ag.presses.other": "{n} presses",
+  "ag.no_presses": "no presses",
+  "ag.n_held.one": "holding 1 card",
+  "ag.n_held.other": "holding {n} cards",
+  "ag.n_withheld.one": "withheld 1 card",
+  "ag.n_withheld.other": "withheld {n} cards",
+  "ag.n_proposed.one": "proposed 1 routing change",
+  "ag.n_proposed.other": "proposed {n} routing changes",
+  "ag.last": "last: {what} · {when}",
+  "ag.proposed": "Proposed a routing change",
+  "ag.prop": "Routing change #{n}",
+  "ag.prop_by": "proposed by {who} · {when}",
+  "ag.where": "Apply it on its card in the chat. The press names the file it was proposed against, so a file edited since is left as it is.",
+  "ag.status.proposed": "Proposed",
+  "ag.status.applied": "Applied",
+  "ag.status.put_back": "Put back",
+  "ag.applied": "applied by {who} · {when}",
+  "ag.put_back": "put back by {who} · {when}",
   "chart.title": "Last 24 hours",
   "chart.alerts": "other alerts",
   "chart.bad": "problems",
@@ -982,15 +1153,6 @@
   "chart.now": "now",
   "chart.window": "{n} alerts in view",
   "chart.bar": "{h}:00 · {a} alerts · {q} quiet",
-  "tile.waiting": "Waiting on you",
-  "tile.waiting.hint": "a card asked and nobody pressed, or work is blocked",
-  "tile.inflight": "In flight",
-  "tile.inflight.hint": "handed to a node, nothing back yet",
-  "tile.dead": "Delivery failures",
-  "tile.dead.hint": "deliveries that gave up",
-  "tile.dead.queued": "{n} more still queued",
-  "tile.ended": "Ended well · 24h",
-  "tile.ended.hint": "conditions that ended, fixes that held, work carried out",
   "banner.dead.one": "1 delivery gave up. That channel did not receive it.",
   "banner.dead.other": "{n} deliveries gave up. Those channels did not receive them.",
   "banner.breaker_open": "Channel {c} kept failing, so deliveries to it are paused for now.",
@@ -1079,6 +1241,7 @@
   "line.work_failed": "The work run failed, {d} after the handoff",
   "line.work_reported": "The work node reported {d} after the handoff",
   "who.somebody": "somebody",
+  "who.agent": "an agent, acting through the operator's door",
   "quiet.duplicate": "a repeat inside the dedup window",
   "quiet.folded": "folded into the last card for this condition",
   "quiet.silenced": "it was silenced",
@@ -1116,6 +1279,10 @@
   "drawer.close": "Close",
   "drawer.copy_link": "Copy link",
   "drawer.copied": "Link copied",
+  "dr.send_all.one": "Send it now",
+  "dr.send_all.other": "Send it now · {n} deliveries",
+  "dr.retry_all.one": "Retry",
+  "dr.retry_all.other": "Retry · {n} deliveries",
   "drawer.silence_source": "Silence {source}…",
   "drawer.open_console": "Open in {door}'s console",
   "drawer.meta": "{source} · first seen {when} · {span} end to end",
@@ -1195,6 +1362,8 @@
   "audit.hops.other": "{n} hops",
   "audit.actions.one": "1 human action",
   "audit.actions.other": "{n} human actions",
+  "audit.agent_actions.one": "1 agent action",
+  "audit.agent_actions.other": "{n} agent actions",
   "audit.note": "Bodies are digests here; the bytes themselves are on the Raw data tab.",
   "audit.col.when": "When",
   "audit.col.what": "Message",
@@ -1403,6 +1572,9 @@
   "lang.other": "EN",
   "settings.open": "设置",
   "tab.alerts": "告警",
+  "tab.now": "现在",
+  "tab.agents": "代理",
+  "tab.group.system": "系统",
   "tab.ledger": "流水",
   "tab.deliveries": "投递",
   "tab.silences": "静默",
@@ -1423,6 +1595,51 @@
   "hero.sub": "过去 24 小时：{alerts} 条告警 · {ended} 条已解决 · 花费 {cost}",
   "hero.show_waiting": "看看是哪些",
   "hero.show_problems": "看看是哪些",
+  "now.needs": "需要你",
+  "now.problems": "出了问题",
+  "now.happening": "正在进行",
+  "now.worth": "值得知道",
+  "now.latest": "最新",
+  "now.all": "全部告警",
+  "now.more": "还有 {n} 条，在告警页",
+  "now.open": "看完整经过",
+  "now.in_chat": "卡片上的按钮在聊天里按。",
+  "now.held": "{who} 扣着这张卡片 · {t} 自动发出",
+  "now.held_open": "等代理接手 · {t} 自动发出",
+  "now.withheld": "{who} 扣下了这张卡片：只有人按“现在发送”它才会发出",
+  "now.note": "「{note}」",
+  "now.sent.one": "1 条投递马上发出",
+  "now.sent.other": "{n} 条投递马上发出",
+  "since.line": "上次看到这里 · {t}",
+  "ag.title": "代理经这条管道做了什么",
+  "ag.hint": "它们按了什么、扣着或扣下了哪些卡片、提了哪些路由变更。代理能做什么，在操作门上设定。",
+  "ag.waiting": "等你决定",
+  "ag.holding": "正扣着",
+  "ag.seen": "近 24 小时的代理",
+  "ag.decided": "最近决定的路由变更",
+  "ag.none": "近 24 小时没有代理在这里按过、扣过或提过什么。",
+  "ag.locked": "代理提出的路由变更要管理口令才能看，因为它们会显示配置内容。",
+  "ag.door": "代理的授权和门槛在操作门上设定，不在这里。",
+  "ag.door_open": "打开操作门",
+  "ag.presses.one": "按了 1 次",
+  "ag.presses.other": "按了 {n} 次",
+  "ag.no_presses": "没有按过",
+  "ag.n_held.one": "扣着 1 张卡片",
+  "ag.n_held.other": "扣着 {n} 张卡片",
+  "ag.n_withheld.one": "扣下 1 张卡片",
+  "ag.n_withheld.other": "扣下 {n} 张卡片",
+  "ag.n_proposed.one": "提了 1 个路由变更",
+  "ag.n_proposed.other": "提了 {n} 个路由变更",
+  "ag.last": "最近一次：{what} · {when}",
+  "ag.proposed": "提了路由变更",
+  "ag.prop": "路由变更 #{n}",
+  "ag.prop_by": "{who} 提出 · {when}",
+  "ag.where": "在聊天里的卡片上应用。那一按会核对提出时的配置文件，文件之后改过就原样不动。",
+  "ag.status.proposed": "待决定",
+  "ag.status.applied": "已应用",
+  "ag.status.put_back": "已放回",
+  "ag.applied": "{who} 应用 · {when}",
+  "ag.put_back": "{who} 放回 · {when}",
   "chart.title": "过去 24 小时",
   "chart.alerts": "其他告警",
   "chart.bad": "有问题",
@@ -1431,15 +1648,6 @@
   "chart.now": "现在",
   "chart.window": "共 {n} 条告警",
   "chart.bar": "{h} 点 · {a} 条告警 · {q} 条安静",
-  "tile.waiting": "待处理",
-  "tile.waiting.hint": "卡片提了问还没人回应，或者执行受阻",
-  "tile.inflight": "处理中",
-  "tile.inflight.hint": "已交给节点，还没有回音",
-  "tile.dead": "投递失败",
-  "tile.dead.hint": "已放弃重试的投递",
-  "tile.dead.queued": "另有 {n} 条在排队",
-  "tile.ended": "24 小时内解决",
-  "tile.ended.hint": "条件已结束、修复已生效或已按计划执行",
   "banner.dead.one": "有 1 条投递放弃了重试，那个渠道没有收到。",
   "banner.dead.other": "有 {n} 条投递放弃了重试，这些渠道没有收到。",
   "banner.breaker_open": "渠道 {c} 连续失败，暂时停止向它投递。",
@@ -1528,6 +1736,7 @@
   "line.work_failed": "执行失败，交接后 {d}",
   "line.work_reported": "执行节点在交接后 {d}报告",
   "who.somebody": "有人",
+  "who.agent": "代理，经操作门行事",
   "quiet.duplicate": "去重窗口内的重复",
   "quiet.folded": "合并进了同一条件的上一张卡",
   "quiet.silenced": "处于静默期",
@@ -1565,6 +1774,10 @@
   "drawer.close": "关闭",
   "drawer.copy_link": "复制链接",
   "drawer.copied": "链接已复制",
+  "dr.send_all.one": "现在发送",
+  "dr.send_all.other": "现在发送 · {n} 条投递",
+  "dr.retry_all.one": "重试",
+  "dr.retry_all.other": "重试 · {n} 条投递",
   "drawer.silence_source": "静默 {source}…",
   "drawer.open_console": "在 {door} 的控制台打开",
   "drawer.meta": "{source} · 首次 {when} · 全程 {span}",
@@ -1644,6 +1857,8 @@
   "audit.hops.other": "{n} 跳",
   "audit.actions.one": "1 次人为操作",
   "audit.actions.other": "{n} 次人为操作",
+  "audit.agent_actions.one": "1 次代理操作",
+  "audit.agent_actions.other": "{n} 次代理操作",
   "audit.note": "这里只放摘要；原始字节在「原始数据」里。",
   "audit.col.when": "时间",
   "audit.col.what": "消息",
@@ -1850,7 +2065,9 @@
   var BASE = location.pathname.replace(/\/$/, "");
   var TOKEN_KEY = "hookrelay-read-token";
   var ADMIN_KEY = "hookrelay-admin-token";
-  var VIEWS = ["alerts", "ledger", "deliveries", "silences", "routing", "help"];
+  var VIEWS = ["now", "alerts", "agents", "deliveries", "silences", "routing", "ledger", "help"];
+  // When the reader last left the board: the line between what is new to them and what was there.
+  var SEEN_KEY = "hookrelay-seen";
   // The pipe's own doors: nothing posts to them from outside, so nothing can silence them.
   var SYNTHETIC = { "card-action": 1, absence: 1 };
 
@@ -2004,8 +2221,15 @@
     download: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
     back: '<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
     forward: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+    pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+    bot: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="4" r=".7"/><path d="M9.5 13v1.5"/><path d="M14.5 13v1.5"/>',
   };
   function icon(name, cls) { return '<svg class="i' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || "") + "</svg>"; }
+  // An agent, drawn as one on every board (2026-12-07): the name the operator's
+  // door gave it ("agent:<name>"), behind its glyph and in its own colour, so
+  // what an agent did never reads as a person's word.
+  function isAgent(name) { return /^agent:/.test(String(name || "")); }
+  function agentMark(name) { return '<span class="who" title="' + esc(t("who.agent")) + '">' + icon("bot") + esc(String(name || "")) + "</span>"; }
   function injectIcons() { $$("[data-icon]").forEach(function (el) { if (!el.firstChild) el.innerHTML = icon(el.getAttribute("data-icon")); }); }
 
   // The dialog, the toast and the clipboard. A toast leaves when its CSS
@@ -2107,13 +2331,15 @@
 
   // ── state ──
   var S = {
-    view: "alerts", params: {},
+    view: "now", params: {},
     core: null, coreSig: "", rows: {}, analysed: [], byChain: {}, incidentOf: {}, counts: {}, hasJudge: false,
     needToken: false, offline: false, sel: null, rendered: {},
     drawer: { ref: "", trip: null, sig: "", tab: "story", audit: null, pushed: false, missing: false },
     ledger: { rows: [], sig: "", limit: 50, q: "", source: "", outcome: "", loaded: false },
     routing: null, cfg: { text: "", loaded: "", path: "", dirty: false, msg: null }, dry: { door: "", payload: "", result: null },
     unseen: null, sil: { minutes: 60 }, settingsOpen: false,
+    seenAt: Number(localStorage.getItem(SEEN_KEY)) || 0, hopChain: {}, cards: { held: [], withheld: [] },
+    agents: { loaded: false, attention: null, proposals: null, locked: false, sig: "" },
   };
 
   // ── addresses: #/view?k=v, and the older links other pages still send ──
@@ -2122,7 +2348,8 @@
     var raw = location.hash.replace(/^#/, ""), h = dec(raw), m;
     if ((m = h.match(/^journey=(.+)$/))) return { view: "alerts", params: { open: m[1] } };
     if ((m = h.match(/^chain=(\d+)$/))) return { view: "alerts", params: { open: m[1] } };
-    if (h === "" || h === "timeline" || h === "now") return { view: "alerts", params: {} };
+    if (h === "" || h === "now") return { view: "now", params: {} };
+    if (h === "timeline") return { view: "alerts", params: {} };
     if (h === "events" || h === "ledger") return { view: "ledger", params: {} };
     if (h === "config") return { view: "routing", params: {} };
     if (h === "help") return { view: "help", params: {} };
@@ -2133,7 +2360,7 @@
       if (parts[0] === "alert" && parts.length > 1) return { view: "alerts", params: { open: parts.slice(1).join("/") } };
       if (VIEWS.indexOf(parts[0]) >= 0) return { view: parts[0], params: params };
     }
-    return { view: "alerts", params: {} };
+    return { view: "now", params: {} };
   }
   function hashFor(view, params) {
     var qs = Object.keys(params || {}).filter(function (k) { return params[k] !== "" && params[k] != null; })
@@ -2161,6 +2388,7 @@
     if (S.view === "alerts" && document.activeElement !== $("#search")) $("#search").value = S.params.q || "";
     if (S.view === "ledger") { syncLedgerForm(); loadLedger(); }
     if (S.view === "routing") loadRouting(false);
+    if (S.view === "agents") loadAgents();
     if (S.view === "help" && S.params.s) {
       var target = document.getElementById("help-" + S.params.s + (LANG === "zh" ? "" : "-en")) || document.getElementById("help-" + S.params.s);
       if (target) target.scrollIntoView({ block: "start" });
@@ -2248,6 +2476,13 @@
   }
   // A platform's opaque user id is an identity the pipe keeps, not a name a reader can use.
   function who(actor) { return /^(ou_|on_|oc_|om_)[0-9a-f]{12,}$/i.test(String(actor || "")) || !actor ? t("who.somebody") : String(actor); }
+  // An agent is drawn as one (2026-12-07): its glyph and its colour, so what an
+  // agent pressed, held or proposed never reads as a person's. A person keeps
+  // the plain name, in bold where the line already set it in bold.
+  function actor(name, plain) {
+    if (isAgent(name)) return agentMark(name);
+    return plain ? esc(who(name)) : b(who(name));
+  }
   function pressWord(kind) { return PRESS_KINDS[kind] ? t("press." + kind) : t("press.pressed"); }
   function quietWord(code) { return QUIET_CODES[code] ? t("quiet." + code) : t("quiet.other", { code: code || "?" }); }
 
@@ -2296,11 +2531,11 @@
       line = th("line.recovery") + (firing ? " · " + th("line.part.resolves", { id: esc(firing.id), d: esc(dur(t0 - Number(firing.received_at))) }) : "");
     } else if (fix && heldTitle(fix.title)) {
       status = "fix_held";
-      line = th("line.fix_held") + (approver ? " · " + th("line.part.approver", { who: b(who(approver)) }) : "") +
+      line = th("line.fix_held") + (approver ? " · " + th("line.part.approver", { who: actor(approver) }) : "") +
         (recovery ? " · " + th("line.part.ended_after", { d: esc(dur(Number(recovery.received_at) - t0)) }) : "");
     } else if (fix) {
       status = "fix_failed";
-      line = th("line.fix_failed") + (approver ? " · " + th("line.part.approver", { who: b(who(approver)) }) : "");
+      line = th("line.fix_failed") + (approver ? " · " + th("line.part.approver", { who: actor(approver) }) : "");
     } else if (recovery) {
       status = "resolved";
       line = th("line.resolved", { d: esc(dur(Number(recovery.received_at) - t0)) }) +
@@ -2320,14 +2555,14 @@
       line = th(WORK_LINE[workState], { d: esc(dur(Number(lastWork.at) - Number(handoff.at))) });
     } else if (handoff) {
       status = "carrying";
-      line = th("line.carrying", { who: b(who(handedBy ? ((S.rows[handedBy.id] || {}).fields || {}).actor || handedBy.sender : "")) });
+      line = th("line.carrying", { who: actor(handedBy ? ((S.rows[handedBy.id] || {}).fields || {}).actor || handedBy.sender : "") });
     } else if (approvals.length && !runAfterApproval) {
       status = "approved";
-      line = th("line.approved", { who: b(who(approver)) });
+      line = th("line.approved", { who: actor(approver) });
     } else if (presses.length) {
       status = "pressed";
       label = pressWord(lastKind);
-      line = th("line.pressed", { who: b(who(lastPress.actor || lastPressHop.sender)), d: esc(dur(Number(lastPressHop.at) - t0)) }) +
+      line = th("line.pressed", { who: actor(lastPress.actor || lastPressHop.sender), d: esc(dur(Number(lastPressHop.at) - t0)) }) +
         (runs.length ? " · " + thn("line.part.answers", runs.length) + (cost ? " " + th("line.part.for", { cost: esc(money(cost)) }) : "") : "");
     } else if (hops.length === 1 && now - t0 < 7200 && !QUIET_KINDS[kind]) {
       status = "inflight";
@@ -2389,6 +2624,9 @@
       var counts = { all: 0, warn: 0, info: 0, ok: 0, bad: 0, neutral: 0, quiet: 0 };
       S.analysed.forEach(function (a) { if (a.quiet) { counts.quiet++; return; } counts.all++; counts[group(a)]++; });
       S.counts = counts;
+      S.hopChain = {};
+      S.analysed.forEach(function (a) { a.hops.forEach(function (h) { S.hopChain[String(h.id)] = a.chain; }); });
+      S.cards = cardsHeld(st.recent);
       $("#sourceList").innerHTML = unique((st.recent || []).map(function (e) { return e.source; })).sort().map(function (s) { return '<option value="' + esc(s) + '">'; }).join("");
       S.rendered = {};
       renderChrome();
@@ -2404,11 +2642,14 @@
       var fed = S.view !== "routing" && S.view !== "help";
       if (fed && (changed || !S.rendered[S.view] || !S.core)) renderView();
       if (S.view === "ledger") loadLedger();
+      if (S.view === "agents" && (changed || !S.agents.loaded)) loadAgents();
       if (S.drawer.ref) loadDrawer(true);
     });
   }
   function renderView() {
-    if (S.view === "alerts") renderAlerts();
+    if (S.view === "now") renderNow();
+    else if (S.view === "alerts") renderAlerts();
+    else if (S.view === "agents") renderAgents();
     else if (S.view === "ledger") renderLedger();
     else if (S.view === "deliveries") renderDeliveries();
     else if (S.view === "silences") renderSilences();
@@ -2416,15 +2657,19 @@
     S.rendered[S.view] = true;
   }
   function renderChrome() {
-    var c = S.counts || {}, st = S.core && S.core.status;
-    setBadge("alerts", c.warn || 0, "warn");
-    setBadge("deliveries", st ? ((st.queue || {}).dead || 0) : 0, "bad");
+    var c = S.counts || {}, st = S.core && S.core.status, dead = st ? ((st.queue || {}).dead || 0) : 0;
+    setBadge("now", c.warn || c.bad || 0, c.warn ? "warn" : "bad");
+    setBadge("agents", S.cards.withheld.length + proposalsWaiting().length, "warn");
+    setBadge("deliveries", dead, "bad");
+    var groupCount = $("#tabs .tab-group-label .count");
+    if (groupCount) { groupCount.textContent = dead ? String(dead) : ""; groupCount.className = "count" + (dead ? " bad" : ""); }
     setBadge("silences", st ? (st.silences || []).length : 0, "");
     $("#stamp").textContent = S.needToken ? t("common.token_required") : S.offline ? t("common.unreachable") : S.core ? t("common.refreshed", { t: hms(S.core.at) }) : "";
     document.title = (c.warn ? "(" + c.warn + ") " : "") + "hookrelay";
   }
   function setBadge(view, n, cls) {
-    var el = $('#tabs [data-view="' + view + '"] .count');
+    // The tab's own count: a group's label opens the same page and has a count of its own.
+    var el = $('#tabs .tab[data-view="' + view + '"] .count');
     if (!el) return;
     el.textContent = n ? String(n) : "";
     el.className = "count" + (n && cls ? " " + cls : "");
@@ -2436,23 +2681,15 @@
     return '<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';
   }
 
-  // ── the alerts view ──
+  // ── the alerts view: every alert and everything it led to ──
   function renderAlerts() {
-    var blocked = !S.core && (S.needToken || S.offline);
-    $("#view-alerts .hero").hidden = blocked;
     if (!S.core) {
-      $("#heroMain").innerHTML = blocked ? "" : '<div class="sk big"></div>';
-      $("#heroChart").innerHTML = blocked ? "" : '<div class="sk big"></div>';
-      $("#tiles").innerHTML = ""; $("#banners").innerHTML = ""; $("#filters").innerHTML = "";
+      $("#filters").innerHTML = "";
       $("#list").innerHTML = waitingHtml(); $("#listNote").textContent = "";
       return;
     }
-    var now = Date.now() / 1000, all = S.analysed;
+    var all = S.analysed;
     var loud = all.filter(function (a) { return !a.quiet; });
-    $("#heroMain").innerHTML = heroHtml(loud, now);
-    $("#heroChart").innerHTML = chartHtml(now);
-    $("#tiles").innerHTML = tilesHtml(loud, now);
-    $("#banners").innerHTML = bannersHtml();
     $("#filters").innerHTML = filtersHtml();
     var shown = filterAlerts(S.params.quiet === "1" ? all : loud);
     $("#list").innerHTML = listHtml(shown, all.length);
@@ -2495,18 +2732,6 @@
       '<div class="bars">' + bars + "</div>" +
       '<div class="axis"><span>' + hm(h0) + "</span><span>" + hm(h0 + 6 * 3600) + "</span><span>" + hm(h0 + 12 * 3600) + "</span><span>" + hm(h0 + 18 * 3600) + "</span><span>" + esc(t("chart.now")) + "</span></div>" +
       '<div class="legend"><span class="lb">' + esc(t("chart.bad")) + '</span><span class="lw">' + esc(t("chart.warn")) + '</span><span class="la">' + esc(t("chart.alerts")) + '</span><span class="lq">' + esc(t("chart.quiet")) + "</span></div>";
-  }
-  function tilesHtml(loud, now) {
-    var c = S.counts, q = S.core.status.queue || {}, day = now - 86400, g = S.params.s || "";
-    var ended24 = loud.filter(function (a) { return a.cls === "ok" && a.last >= day; }).length;
-    function tile(key, n, cls, hint, target) {
-      return '<button type="button" class="tile ' + cls + (n ? " on" : "") + (target && g === target ? " active" : "") + '" data-tile="' + target + '">' +
-        '<div class="lbl">' + esc(t("tile." + key)) + '</div><div class="val">' + n + '</div><div class="hint">' + esc(hint) + "</div></button>";
-    }
-    return tile("waiting", c.warn || 0, "warn", t("tile.waiting.hint"), "warn") +
-      tile("inflight", c.info || 0, "info", t("tile.inflight.hint"), "info") +
-      tile("dead", q.dead || 0, "bad", q.queued ? t("tile.dead.queued", { n: q.queued }) : t("tile.dead.hint"), "deliveries") +
-      tile("ended", ended24, "ok", t("tile.ended.hint"), "ok");
   }
   function banner(cls, ic, text, action, target) {
     return '<div class="banner ' + cls + '">' + icon(ic) + '<span class="grow">' + esc(text) + '</span><button class="btn sm" type="button" data-go="' + target + '">' + esc(action) + "</button></div>";
@@ -2572,13 +2797,234 @@
   function listHtml(items, total) {
     shownStages = S.hasJudge ? STAGES : STAGES.filter(function (k) { return k !== "judged"; });
     if (!items.length) return emptyHtml("inbox", total ? t("list.nomatch") : t("list.empty"));
-    var out = "", lastDay = "";
+    var out = "", lastDay = "", fresh = 0, marked = false;
     items.forEach(function (a) {
       var d = new Date(a.t0 * 1000), key = d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate();
+      // The line the reader left off at: under what arrived since their last
+      // visit, over what was already there — drawn only between the two.
+      if (!marked && S.seenAt && a.t0 <= S.seenAt) { if (fresh) out += '<div class="since">' + esc(t("since.line", { t: stamp(S.seenAt) })) + "</div>"; marked = true; }
+      if (!marked) fresh++;
       if (key !== lastDay) { out += '<div class="day"><span>' + esc(dayLabel(a.t0)) + "</span></div>"; lastDay = key; }
       out += rowHtml(a);
     });
     return out;
+  }
+
+  // ── now: does anything need me ──
+  // The answer first and alone, then only what a person can act on or should
+  // know: what is waiting on a person, what is moving without one (handed to a
+  // node, an approved fix awaiting its condition, a card an agent is holding),
+  // what the pipe itself says, and the latest few with the line the reader left
+  // off at. Every list here is the same rows as the alerts page, drawn by the
+  // same rules (analyse), so the two pages cannot disagree.
+  function secHtml(title, n, extra) {
+    return '<div class="sec-h"><span>' + esc(title) + "</span>" + (n ? '<span class="n">' + esc(n) + "</span>" : "") + '<span class="rule"></span>' + (extra || "") + "</div>";
+  }
+  function renderNow() {
+    var card = $("#nowCard"), body = $("#nowBody");
+    if (!S.core) {
+      var blocked = S.needToken || S.offline;
+      card.hidden = blocked;
+      card.innerHTML = blocked ? "" : '<div class="sk big"></div>';
+      body.innerHTML = blocked ? '<div class="list">' + waitingHtml() + "</div>" : "";
+      return;
+    }
+    card.hidden = false;
+    shownStages = S.hasJudge ? STAGES : STAGES.filter(function (k) { return k !== "judged"; });
+    var now = Date.now() / 1000, loud = S.analysed.filter(function (a) { return !a.quiet; });
+    card.innerHTML = heroHtml(loud, now) + '<div class="now-chart">' + chartHtml(now) + "</div>";
+    var out = "";
+    // What waits on a person, then what broke: the same two groups, in the same
+    // order, as the sentence above them counts.
+    [["warn", "now.needs"], ["bad", "now.problems"]].forEach(function (g) {
+      var items = loud.filter(function (a) { return group(a) === g[0]; });
+      if (!items.length) return;
+      out += secHtml(t(g[1]), items.length) + items.slice(0, 8).map(needHtml).join("");
+      if (items.length > 8) out += '<div class="now-more"><button class="btn sm" type="button" data-group="' + g[0] + '">' + esc(t("now.more", { n: items.length - 8 })) + "</button></div>";
+    });
+    var moving = loud.filter(function (a) { return group(a) === "info"; }), held = S.cards.held;
+    if (moving.length || held.length) {
+      out += secHtml(t("now.happening"), moving.length + held.length) + held.map(function (h) { return heldHtml(h, false); }).join("");
+      if (moving.length) out += '<div class="list">' + moving.slice(0, 8).map(rowHtml).join("") + "</div>";
+    }
+    var withheld = S.cards.withheld.map(function (h) { return heldHtml(h, true); }).join(""), banners = bannersHtml();
+    if (withheld || banners) out += secHtml(t("now.worth")) + withheld + (banners ? '<div class="banners">' + banners + "</div>" : "");
+    out += secHtml(t("now.latest"), 0, '<button class="act" type="button" data-go="alerts">' + esc(t("now.all")) + " →</button>");
+    out += '<div class="list">' + listHtml(loud.slice(0, 6), loud.length) + "</div>";
+    body.innerHTML = out;
+  }
+  // A decision for a person: what asked, or what broke, and the story behind it.
+  // A card's own buttons are pressed in the chat, signed for that card; the
+  // board does not press them, and says so where one is waiting.
+  function needHtml(a) {
+    return '<div class="need ' + (group(a) === "bad" ? "bad" : "warn") + '"><div class="need-top">' + pill(a) +
+      '<span class="need-title" data-open="' + esc(a.chain) + '" title="' + esc(a.title) + '">' + esc(a.title) + '</span><span class="src">' + esc(a.source) + "</span></div>" +
+      '<div class="need-said">' + a.line + "</div>" +
+      '<div class="need-acts"><button class="btn sm primary" type="button" data-open="' + esc(a.chain) + '">' + icon("eye") + esc(t("now.open")) + "</button>" +
+      (a.status === "waiting" ? '<span class="hint">' + esc(t("now.in_chat")) + "</span>" : "") + "</div></div>";
+  }
+  // The cards an agent has, as the pipe's ledger has them: a delivery waiting
+  // on a hold (queued, its time still ahead) or one an agent withheld. One card
+  // per message, however many channels it goes to.
+  function cardsHeld(recent) {
+    var out = { held: [], withheld: [] };
+    (recent || []).forEach(function (e) {
+      var ds = (e.deliveries || []).filter(function (d) { var st = dlState(d); return st === "held" || st === "withheld"; });
+      if (!ds.length) return;
+      var withheld = ds.some(function (d) { return dlState(d) === "withheld"; });
+      out[withheld ? "withheld" : "held"].push({
+        ev: e, ds: ds, by: ds[0].held_by || "", note: ds[0].held_note || "",
+        until: Math.max.apply(null, ds.map(function (d) { return Number(d.held_until) || 0; })),
+      });
+    });
+    return out;
+  }
+  // A held card goes out on its own when its time comes; a withheld one only
+  // when a person sends it. Either way the one move a person has over it is the
+  // same: send it now.
+  function heldHtml(h, withheld) {
+    var chain = S.hopChain[String(h.ev.id)] || "", a = chain ? S.byChain[chain] : null;
+    var title = (a && a.title) || h.ev.title || t("common.untitled");
+    // A card nobody has taken yet waits for an agent on the clock alone.
+    var said = withheld ? th("now.withheld", { who: actor(h.by) }) : h.by ? th("now.held", { who: actor(h.by), t: esc(hm(h.until)) }) : th("now.held_open", { t: esc(hm(h.until)) });
+    return '<div class="need' + (withheld ? "" : " warn") + '"><div class="need-top"><span class="pill' + (withheld ? "" : " warn") + '">' + esc(statusWord(withheld ? "withheld" : "held")) + "</span>" +
+      '<span class="need-title"' + (chain ? ' data-open="' + esc(chain) + '"' : "") + ' title="' + esc(title) + '">' + esc(title) + "</span>" +
+      '<span class="src">' + esc(unique(h.ds.map(function (d) { return d.channel; })).join(" · ")) + "</span></div>" +
+      '<div class="need-said">' + said + "</div>" + (h.note ? '<div class="need-fine">' + esc(t("now.note", { note: String(h.note).slice(0, 200) })) + "</div>" : "") +
+      '<div class="need-acts"><button class="btn sm primary" type="button" data-send="' + esc(h.ds.map(function (d) { return d.id; }).join(",")) + '">' + icon("send") + esc(t("dl.sendnow")) + "</button>" +
+      (chain ? '<button class="btn sm" type="button" data-open="' + esc(chain) + '">' + esc(t("now.open")) + "</button>" : "") + "</div></div>";
+  }
+  // A person's word that a card should go, now, on every channel it was for: the
+  // same admin door as a retry, which sends a dead, a held or a withheld
+  // delivery. One at a time, and the first refusal stops the rest.
+  function sendNow(ids, btn) {
+    var sent = 0;
+    if (btn) btn.disabled = true;
+    return ids.reduce(function (chain, id) {
+      return chain.then(function (stopped) {
+        if (stopped) return stopped;
+        return adminApi("/deliveries/" + encodeURIComponent(id) + "/retry", { method: "POST" }).then(function (r) {
+          if (r.cancelled) return "cancelled";
+          if (!r.ok) { toast(failText(r), "bad"); return "refused"; }
+          sent++;
+          return "";
+        });
+      });
+    }, Promise.resolve("")).then(function () {
+      if (btn) btn.disabled = false;
+      if (sent) toast(tn("now.sent", sent), "ok");
+      S.drawer.sig = "";
+      refreshActive();
+    });
+  }
+
+  // ── agents: what the other shift did through this pipe ──
+  // Read from what the pipe already holds, nothing asked of any node: what
+  // agents pressed (GET /attention, the read token), the cards an agent holds
+  // or withheld (the deliveries in /status), and the routing changes proposed
+  // to this config (GET /config/proposals — the admin token, because a change
+  // shows the config). What an agent MAY do, its grants and their rungs, is the
+  // operator's door's to set, and is set there.
+  function proposalsWaiting() { return (S.agents.proposals || []).filter(function (x) { return x.status === "proposed"; }); }
+  function loadAgents() {
+    var A = S.agents, admin = !!localStorage.getItem(ADMIN_KEY);
+    var proposals = admin ? fetch(BASE + "/config/proposals", { headers: adminHeaders() }).then(function (res) {
+      if (res.status === 401 || res.status === 403) return { locked: true };
+      return res.ok ? res.json().then(function (d) { return { list: d.proposals || [] }; }, function () { return {}; }) : {};
+    }, function () { return {}; }) : Promise.resolve({ locked: true });
+    return Promise.all([api("/attention?hours=24"), proposals]).then(function (rs) {
+      A.loaded = true;
+      if (rs[0].ok) A.attention = rs[0].data;
+      A.locked = !!rs[1].locked;
+      if (rs[1].list) A.proposals = rs[1].list;
+      if (A.locked) A.proposals = null;
+      renderChrome();
+      var sig = JSON.stringify([A.attention, A.proposals, A.locked]);
+      if (sig === A.sig && S.rendered.agents) return;
+      A.sig = sig;
+      if (S.view === "agents") { renderAgents(); S.rendered.agents = true; }
+    });
+  }
+  function agentName(x) { return String(x || "").replace(/^agent:/, ""); }
+  function agentSummary() {
+    var by = {}, A = S.agents, day = Date.now() / 1000 - 86400;
+    function one(name) {
+      name = agentName(name);
+      return name ? by[name] || (by[name] = { name: name, kinds: {}, presses: 0, last: 0, lastKind: "", held: 0, withheld: 0, proposed: 0 }) : null;
+    }
+    function saw(g, at, kind) { if (Number(at) > g.last) { g.last = Number(at); g.lastKind = kind; } }
+    ((A.attention || {}).agent_presses || []).forEach(function (x) {
+      var g = one(x.agent);
+      if (!g) return;
+      g.presses++; g.kinds[x.kind] = (g.kinds[x.kind] || 0) + 1; saw(g, x.pressed_at, x.kind);
+    });
+    S.cards.held.forEach(function (h) { if (isAgent(h.by)) one(h.by).held++; });
+    S.cards.withheld.forEach(function (h) { if (isAgent(h.by)) one(h.by).withheld++; });
+    (A.proposals || []).forEach(function (x) {
+      if (!isAgent(x.proposed_by) || Number(x.created_at) < day) return;
+      var g = one(x.proposed_by);
+      g.proposed++; saw(g, x.created_at, "");
+    });
+    return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, c) { return c.last - a.last || (a.name < c.name ? -1 : 1); });
+  }
+  function agentHtml(g) {
+    var kinds = Object.keys(g.kinds).sort(function (a, c) { return g.kinds[c] - g.kinds[a]; })
+      .map(function (k) { return "<span>" + esc(pressWord(k)) + "<b>" + esc(g.kinds[k]) + "</b></span>"; }).join("");
+    var also = [];
+    if (g.held) also.push(esc(tn("ag.n_held", g.held)));
+    if (g.withheld) also.push(esc(tn("ag.n_withheld", g.withheld)));
+    if (g.proposed) also.push(esc(tn("ag.n_proposed", g.proposed)));
+    return '<div class="ag"><div class="ag-head">' + actor("agent:" + g.name) + "</div>" +
+      '<div class="ag-line">' + esc(g.presses ? tn("ag.presses", g.presses) : t("ag.no_presses")) + (also.length ? " · " + also.join(" · ") : "") + "</div>" +
+      (kinds ? '<div class="ag-kinds">' + kinds + "</div>" : "") +
+      (g.last ? '<div class="ag-fine">' + esc(t("ag.last", { what: g.lastKind ? pressWord(g.lastKind) : t("ag.proposed"), when: ago(g.last) })) + "</div>" : "") + "</div>";
+  }
+  // A routing change an agent proposed: what it changes, why, and where it is
+  // decided — on its card in the chat, by a person's press that names the file
+  // it was proposed against, so a file edited since is left as it is.
+  function proposalHtml(x) {
+    // The change as lines: what both sides share at the start and at the end is
+    // context, and only what is between them goes or comes.
+    function diffLines(a, c) {
+      var x = String(a || "").replace(/\n$/, "").split("\n"), y = String(c || "").replace(/\n$/, "").split("\n"), out = [];
+      var head = 0, tail = 0;
+      while (head < x.length && head < y.length && x[head] === y[head]) head++;
+      while (tail < x.length - head && tail < y.length - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+      function line(cls, sign, l) { out.push('<span class="' + cls + '">' + sign + " " + esc(l) + "</span>"); }
+      x.slice(0, head).forEach(function (l) { line("ctx", " ", l); });
+      x.slice(head, x.length - tail).forEach(function (l) { line("del", "-", l); });
+      y.slice(head, y.length - tail).forEach(function (l) { line("add", "+", l); });
+      x.slice(x.length - tail).forEach(function (l) { line("ctx", " ", l); });
+      return out.join("\n");
+    }
+    var open = x.status === "proposed";
+    var word = t(x.status === "applied" ? "ag.status.applied" : x.status === "put_back" ? "ag.status.put_back" : "ag.status.proposed");
+    var decided = open ? "" : th(x.status === "applied" ? "ag.applied" : "ag.put_back", { who: actor(x.decided_by || ""), when: esc(stamp(x.decided_at)) });
+    return '<div class="need' + (open ? " warn" : "") + '"><div class="need-top"><span class="pill' + (open ? " warn" : x.status === "applied" ? " ok" : "") + '">' + esc(word) + "</span>" +
+      '<span class="need-title">' + esc(t("ag.prop", { n: x.id })) + "</span></div>" +
+      '<div class="need-fine">' + th("ag.prop_by", { who: actor(x.proposed_by), when: esc(stamp(x.created_at)) }) + "</div>" +
+      (x.reason ? '<div class="need-said">' + esc(x.reason) + "</div>" : "") +
+      '<div class="prop-diff">' + diffLines(x.find, x.put) + "</div>" +
+      (open ? '<div class="need-acts"><span class="hint">' + esc(t("ag.where")) + "</span></div>" : '<div class="need-fine">' + decided + "</div>") + "</div>";
+  }
+  function renderAgents() {
+    var box = $("#agentsBox"), A = S.agents;
+    var out = '<div class="view-head"><h2>' + esc(t("ag.title")) + "</h2><p>" + esc(t("ag.hint")) + "</p></div>";
+    if (!S.core || !A.loaded) { box.innerHTML = out + '<div class="list">' + waitingHtml() + "</div>"; return; }
+    var props = proposalsWaiting(), withheld = S.cards.withheld, held = S.cards.held;
+    if (props.length || withheld.length) {
+      out += secHtml(t("ag.waiting"), props.length + withheld.length) + props.map(proposalHtml).join("") + withheld.map(function (h) { return heldHtml(h, true); }).join("");
+    }
+    if (held.length) out += secHtml(t("ag.holding"), held.length) + held.map(function (h) { return heldHtml(h, false); }).join("");
+    var seen = agentSummary();
+    out += secHtml(t("ag.seen"), seen.length);
+    out += seen.length ? '<div class="ag-grid">' + seen.map(agentHtml).join("") + "</div>" : '<div class="list">' + emptyHtml("bot", t("ag.none")) + "</div>";
+    var decided = (A.proposals || []).filter(function (x) { return x.status !== "proposed"; }).slice(0, 5);
+    if (decided.length) out += secHtml(t("ag.decided"), decided.length) + decided.map(proposalHtml).join("");
+    if (A.locked) out += '<div class="banner info" style="margin-top:14px">' + icon("lock") + '<span class="grow">' + esc(t("ag.locked")) + '</span><button class="btn sm" type="button" data-admin-prompt>' + esc(t("rt.enter_admin")) + "</button></div>";
+    var door = (S.core.status.ui_links || {}).operator || "";
+    out += '<p class="note">' + esc(t("ag.door")) + (door ? ' · <a href="' + esc(door) + '" target="_blank" rel="noopener">' + esc(t("ag.door_open")) + "</a>" : "") + "</p>";
+    box.innerHTML = out;
   }
 
   // ── one alert's story, in a drawer ──
@@ -2601,13 +3047,14 @@
     var pushed = S.drawer.pushed;
     S.drawer = { ref: ref, trip: null, sig: "", tab: "story", audit: null, pushed: pushed, missing: false };
     $("#drStatus").innerHTML = ""; $("#drTitle").textContent = t("drawer.loading"); $("#drMeta").innerHTML = ""; $("#drActions").innerHTML = "";
+    $("#drStages").innerHTML = ""; $("#drFoot").hidden = true; $("#drFoot").innerHTML = "";
     $("#drBody").innerHTML = '<div class="sk big"></div>';
     $("#drawer").classList.add("on"); $("#drawer").setAttribute("aria-hidden", "false"); $("#scrim").classList.add("on");
     loadDrawer(false);
   }
   function closeDrawerUI() {
     S.drawer = { ref: "", trip: null, sig: "", tab: "story", audit: null, pushed: false, missing: false };
-    $("#drawer").classList.remove("on"); $("#drawer").setAttribute("aria-hidden", "true");
+    $("#drawer").classList.remove("on"); $("#drawer").setAttribute("aria-hidden", "true"); $("#drFoot").hidden = true;
     if (!S.settingsOpen) $("#scrim").classList.remove("on");
     // S.sel stays: the row keeps its mark, so the reader sees where they were.
   }
@@ -2654,6 +3101,13 @@
     var cost = (trip.returns || []).reduce(function (sum, r) { return sum + (Number((r.fields || {}).cost_usd) || 0); }, 0);
     $("#drStatus").innerHTML = a ? pill(a) : "";
     $("#drTitle").textContent = origin.title || t("common.untitled");
+    $("#drStages").innerHTML = a ? stagesStrip(a) : "";
+    // The one move the story offers from here, at the bottom where a thumb is:
+    // every delivery of it that gave up, or that an agent holds or withheld.
+    var sendIds = [], deadOnly = true;
+    [origin].concat(trip.returns || []).forEach(function (ev) { (ev.deliveries || []).forEach(function (d) { if (sendable(d)) { sendIds.push(d.id); if (dlState(d) !== "dead") deadOnly = false; } }); });
+    $("#drFoot").hidden = !sendIds.length;
+    $("#drFoot").innerHTML = sendIds.length ? '<button class="btn primary" type="button" data-send="' + esc(sendIds.join(",")) + '">' + icon(deadOnly ? "retry" : "send") + esc(tn(deadOnly ? "dr.retry_all" : "dr.send_all", sendIds.length)) + "</button>" : "";
     $("#drMeta").innerHTML = th("drawer.meta", { source: '<span class="src">' + esc(origin.source) + "</span>", when: esc(fullTime(t0)), span: esc(dur(Math.max.apply(null, times) - t0)) }) +
       (cost ? th("drawer.meta_cost", { cost: esc(money(cost)) }) : "") + ' · <span class="mono">#' + esc(origin.id) + "</span>";
     var acts = '<button class="btn sm" type="button" data-act="copy">' + icon("link") + esc(t("drawer.copy_link")) + "</button>";
@@ -2682,6 +3136,12 @@
     }
     if (kept) restoreOpen(body, kept);
     body.scrollTop = top;
+  }
+  // The seven stages in words, coloured by how each went: the same stages and
+  // colours as a row's dots, read without hovering.
+  function stagesStrip(a) {
+    var keys = S.hasJudge ? STAGES : STAGES.filter(function (k) { return k !== "judged"; });
+    return keys.map(function (k) { var st = a.stages[k]; return '<span class="' + esc(st.cls) + '" title="' + esc(t("stage." + k) + " · " + st.brief) + '"><i></i>' + esc(t("stage." + k)) + "</span>"; }).join("");
   }
   function buttonsOn(sentBody) {
     try { return ((JSON.parse(sentBody || "{}").card || {}).actions || []).map(function (x) { return String(x.text || ""); }).filter(Boolean); }
@@ -2837,8 +3297,8 @@
     if (presses.length || C.replies.length) {
       var lastAt = Math.max.apply(null, presses.map(function (p) { return Number(p.pressed_at); }).concat(C.replies.map(function (r) { return Number(r.received_at); })));
       step("person", "done", lastAt,
-        presses.map(function (p) { return th("story.person_pressed", { who: b(who(p.actor)), what: esc(pressWord(p.kind)) }); })
-          .concat(C.replies.map(function (r) { return th("story.person_replied", { who: b(who((r.fields || {}).sender)), text: esc(String(r.title || r.body || "").slice(0, 240)) }); })).join("<br>"),
+        presses.map(function (p) { return th("story.person_pressed", { who: actor(p.actor), what: esc(pressWord(p.kind)) }); })
+          .concat(C.replies.map(function (r) { return th("story.person_replied", { who: actor((r.fields || {}).sender), text: esc(String(r.title || r.body || "").slice(0, 240)) }); })).join("<br>"),
         presses.map(function (p) { return esc(p.kind) + " · " + esc(p.outcome || "") + after(p.pressed_at); }).join("<br>"));
     } else if (asked.length) step("person", "warn", null, th("story.person_waiting", { asked: '<b class="v">' + esc(asked.join(" · ")) + "</b>" }));
     else if (lost.some(function (x) { return x.asks.length; })) step("person", "none", null, esc(t("story.person_unreached")));
@@ -2861,7 +3321,7 @@
         "<b>" + esc(wk.source) + "</b>" + (wf.cost_usd ? " · " + esc(money(wf.cost_usd)) : "") + (ws ? ' · <span class="mono">' + esc(ws) + "</span>" : "") +
         (ws && wb ? ' · <a href="' + esc(wb + "#session=" + encodeURIComponent(ws)) + '" target="_blank" rel="noopener">' + esc(t("story.console")) + "</a>" : "") + after(wk.received_at) + reportExtras(wk.payload, "st-" + wk.id));
     } else if (C.handoff) step("fix", "warn", null, esc(t("story.work_running")));
-    else if (approvals.length) step("fix", "warn", null, th("story.fix_waiting", { who: b(who(approvals[0].actor)) }));
+    else if (approvals.length) step("fix", "warn", null, th("story.fix_waiting", { who: actor(approvals[0].actor) }));
     else step("fix", "none", null, esc(t("story.fix_none")));
 
     return steps.map(function (s) {
@@ -2903,15 +3363,17 @@
   function auditHtml(rec) {
     if (!rec || rec.unavailable) return emptyHtml("alert", t("audit.unavailable"));
     var tt = rec.totals || {}, t0 = Number(((rec.hops || [])[0] || {}).received_at || 0);
-    var head = '<p class="tl-said">' + esc(t("audit.head", { id: rec.operation, span: dur(tt.span_seconds || 0), cost: money(tt.cost_usd) || "$0" })) + " · " + esc(tn("audit.hops", tt.hops || 0)) + " · " + esc(tn("audit.actions", tt.human_actions || 0)) + "</p>";
+    var head = '<p class="tl-said">' + esc(t("audit.head", { id: rec.operation, span: dur(tt.span_seconds || 0), cost: money(tt.cost_usd) || "$0" })) + " · " + esc(tn("audit.hops", tt.hops || 0)) + " · " + esc(tn("audit.actions", tt.human_actions || 0)) + (tt.agent_actions ? " · " + esc(tn("audit.agent_actions", tt.agent_actions)) : "") + "</p>";
     var items = (rec.hops || []).map(function (h) {
       var f = h.fields || {};
       var dl = (h.deliveries || []).map(function (d) { return esc(d.channel) + ' <span class="ds ' + esc(dlState(d)) + '">' + esc(statusWord(dlState(d))) + "</span>" + (d.sent ? ' <span class="mono">' + esc(t("audit.sent", { bytes: d.sent.bytes, sha: String(d.sent.sha256).slice(0, 12) })) + "</span>" : ""); }).join("<br>");
       return { at: Number(h.received_at), html: '<td class="mono nw">+' + esc(dur(Number(h.received_at) - t0)) + "</td><td><b>" + esc(h.source) + '</b> <span class="muted mono">#' + esc(h.id) + "</span>" +
         (h.payload ? '<div class="muted mono">' + esc(t("audit.payload", { bytes: h.payload.bytes, sha: String(h.payload.sha256).slice(0, 12) })) + "</div>" : "") +
         (Number(f.cost_usd) > 0 ? '<div class="ok-t mono">' + esc(money(f.cost_usd)) + "</div>" : "") + (f.session_key ? '<div class="muted mono">' + esc(f.session_key) + "</div>" : "") + "</td><td>" + dl + "</td>" };
-    }).concat((rec.human_actions || []).map(function (x) {
-      return { at: Number(x.pressed_at), html: '<td class="mono nw">+' + esc(dur(Number(x.pressed_at) - t0)) + "</td><td><b>" + esc(pressWord(x.kind)) + "</b> · " + esc(who(x.actor)) + "</td><td>" + esc(x.outcome || "") + "</td>" };
+    // What agents pressed is in the record beside what people pressed, and drawn
+    // as theirs: the audit of an operation an agent moved names the agent.
+    }).concat((rec.human_actions || []).concat(rec.agent_actions || []).map(function (x) {
+      return { at: Number(x.pressed_at), html: '<td class="mono nw">+' + esc(dur(Number(x.pressed_at) - t0)) + "</td><td><b>" + esc(pressWord(x.kind)) + "</b> · " + actor(x.actor, true) + "</td><td>" + esc(x.outcome || "") + "</td>" };
     }));
     items.sort(function (a, c) { return a.at - c.at; });
     return head + '<table class="tbl"><tr><th>' + esc(t("audit.col.when")) + "</th><th>" + esc(t("audit.col.what")) + "</th><th>" + esc(t("audit.col.out")) + "</th></tr>" +
@@ -3045,7 +3507,7 @@
         return '<div class="card"><div><b>' + esc(f.brain || x.source) + '</b> <span class="muted mono">+' + esc(dur(x.latency_seconds || 0)) + (f.cost_usd ? " · " + esc(money(f.cost_usd)) : "") + " · #" + esc(x.id) + "</span></div>" +
           '<div class="muted">' + esc(x.title || "") + "</div>" + (x.body ? '<div class="muted">' + esc(lead(x.body).slice(0, 300)) + "</div>" : "") + "</div>";
       }).join("") + "</div>" : '<p class="muted">' + esc(t("ledger.nothing_back")) + "</p>";
-      if (human.length) out += "<h4>" + esc(t("ledger.person")) + '</h4><div class="tl-fine">' + human.map(function (h) { return b(pressWord(h.kind)) + " · " + esc(who(h.actor)) + " · " + esc(h.outcome || "") + " · +" + esc(dur(h.latency_seconds || 0)); }).join("<br>") + "</div>";
+      if (human.length) out += "<h4>" + esc(t("ledger.person")) + '</h4><div class="tl-fine">' + human.map(function (h) { return b(pressWord(h.kind)) + " · " + actor(h.actor, true) + " · " + esc(h.outcome || "") + " · +" + esc(dur(h.latency_seconds || 0)); }).join("<br>") + "</div>";
       box.innerHTML = out;
     });
   }
@@ -3277,10 +3739,9 @@
     var el;
     if ((el = e.target.closest("#tabs [data-view]"))) { go(el.getAttribute("data-view"), {}); return; }
     if ((el = e.target.closest("[data-go]"))) { go(el.getAttribute("data-go"), {}); return; }
-    if ((el = e.target.closest("#list .inc"))) { e.stopPropagation(); setParams({ inc: el.getAttribute("data-inc") }); renderAlerts(); return; }
-    if ((el = e.target.closest("#list .row"))) { S.sel = el.getAttribute("data-chain"); openAlert(S.sel); return; }
-    if ((el = e.target.closest("[data-group]"))) { var g = el.getAttribute("data-group"); setParams({ s: g === "all" || S.params.s === g && !el.closest(".seg") ? "" : g }); renderAlerts(); return; }
-    if ((el = e.target.closest("[data-tile]"))) { var target = el.getAttribute("data-tile"); if (target === "deliveries") go("deliveries", {}); else { setParams({ s: S.params.s === target ? "" : target }); renderAlerts(); } return; }
+    if ((el = e.target.closest(".row .inc"))) { e.stopPropagation(); if (S.view !== "alerts") { go("alerts", { inc: el.getAttribute("data-inc") }); return; } setParams({ inc: el.getAttribute("data-inc") }); renderAlerts(); return; }
+    if ((el = e.target.closest(".row[data-chain]"))) { S.sel = el.getAttribute("data-chain"); openAlert(S.sel); return; }
+    if ((el = e.target.closest("[data-group]"))) { var g = el.getAttribute("data-group"); if (S.view !== "alerts") { go("alerts", { s: g === "all" ? "" : g }); return; } setParams({ s: g === "all" || S.params.s === g && !el.closest(".seg") ? "" : g }); renderAlerts(); return; }
     if ((el = e.target.closest("[data-clear]"))) { var k = el.getAttribute("data-clear"), patch = {}; patch[k] = ""; setParams(patch); if (k === "q") $("#search").value = ""; renderAlerts(); return; }
     if ((el = e.target.closest("#drTabs [data-dtab]"))) { S.drawer.tab = el.getAttribute("data-dtab"); renderDrawer(); return; }
     if ((el = e.target.closest("[data-act]"))) {
@@ -3291,6 +3752,7 @@
     }
     if ((el = e.target.closest("[data-copy]"))) { var pre = el.parentNode.querySelector("pre"); copyText(pre ? pre.textContent : "").then(function (ok) { toast(ok ? t("raw.copied") : t("common.failed", { why: "clipboard" }), ok ? "ok" : "bad"); }); return; }
     if ((el = e.target.closest("[data-retry]"))) { e.preventDefault(); retryDelivery(el.getAttribute("data-retry")); return; }
+    if ((el = e.target.closest("[data-send]"))) { e.preventDefault(); sendNow(el.getAttribute("data-send").split(","), el); return; }
     if ((el = e.target.closest("[data-open]"))) { e.preventDefault(); openAlert(el.getAttribute("data-open")); return; }
     if ((el = e.target.closest("[data-unseen]"))) {
       el.disabled = true;
@@ -3313,7 +3775,7 @@
         .then(function (done) { if (done) { S.sil.note = ""; var n = $("#slNote"); if (n) n.value = ""; var c = $("#slCondition"); if (c) c.value = ""; } });
       return;
     }
-    if ((el = e.target.closest("[data-admin-prompt]"))) { askAdminToken().then(function (ok) { if (ok) loadRouting(true); }); return; }
+    if ((el = e.target.closest("[data-admin-prompt]"))) { askAdminToken().then(function (ok) { if (!ok) return; if (S.view === "agents") loadAgents(); else loadRouting(true); }); return; }
     if ((el = e.target.closest("#cfgSave"))) {
       confirmDialog(t("rt.save.title"), t("rt.save.body"), t("rt.save")).then(function (ok) {
         if (!ok) return;
@@ -3425,6 +3887,16 @@
     else if (e.key === "k") { e.preventDefault(); moveSel(-1); }
     else if ((e.key === "Enter" || e.key === "o") && S.sel != null && !S.drawer.ref) { e.preventDefault(); openAlert(S.sel); }
   });
+  // Where the reader left off: the moment they last left the board, kept in this
+  // browser. Coming back draws the line at that moment, so what arrived while
+  // they were away sits above it.
+  function markSeen() { try { localStorage.setItem(SEEN_KEY, String(Math.floor(Date.now() / 1000))); } catch (_e) { /* storage refused: no line next time */ } }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { markSeen(); return; }
+    S.seenAt = Number(localStorage.getItem(SEEN_KEY)) || S.seenAt;
+    if (S.view === "now" || S.view === "alerts") renderView();
+  });
+  window.addEventListener("pagehide", markSeen);
   // An edit to the config nobody saved is the one thing on this page worth a "leave anyway?".
   window.addEventListener("beforeunload", function (e) { if (S.cfg.dirty) { e.preventDefault(); e.returnValue = ""; } });
   window.addEventListener("hashchange", onRoute);

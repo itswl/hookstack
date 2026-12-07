@@ -51,7 +51,30 @@ Copy a block wholesale when changing it, in all three files, in one commit.
 --ok          #3dd68c   #137a3e   delivered, sent, recovered
 --warn        #f5a524   #9a5800   queued, running, medium
 --bad         #e5484d   #c9262c   dead letters, failures, high and critical
+--mark-ok     #31b977   #137a3e   the fill of a good bar, dot or swatch
+--mark-warn   #d98a0e   #cc8400   the fill of a waiting one
+--mark-bad    #e5484d   #c9262c   the fill of a failed one
+--mark-info   #4c8dff   #2160d6   the fill of everything else
+--agent       #c77dbf   #a2479c   an agent: its name, never a state
 ```
+
+The marks (2026-12-07) are for fills only — a bar, a dot, a swatch — and
+`--ok`/`--warn`/`--bad` are for text. Text is read against the page at 4.5:1; a
+fill is read against the fill beside it, which is a different job, so each set
+is tuned for its own. The amber and red the text uses were ΔE 2.7 apart for a
+deuteranope on a white page: a "needs you" bar and a "problem" bar that looked
+the same. Every pair of the four marks, and each of them against `--agent` and
+the accent, was checked with the dataviz palette validator for the three common
+colour-vision deficiencies, in both modes. Red against green stays inside the
+band that is legal only with a second encoding, which every mark here has: a
+legend, a word on the pill beside it, a title on hover.
+
+`--agent` draws an agent wherever one acted: the name the operator's door gave
+it (`agent:<name>`), behind its glyph, in the `.who` chip the kit's
+`agentMark()` makes — on a press, a hold, a proposal, a ruling, an
+investigation reported from outside a node. A person's name stays plain text.
+The colour is chosen to be told apart from every state, so an agent's press is
+never read as a green "fix held" or an amber "needs you".
 
 Two rules that keep a board readable: **colour is earned by state**, so a
 healthy page is quiet and grey; and `--mono` carries anything a machine wrote
@@ -121,8 +144,15 @@ question about it. Every change says it happened in the same toast. Every word
 a page writes itself is there in Chinese and English, the live control's
 included, the saved choice first and the browser's language otherwise.
 
-The tabs: the pipe's board (alerts · ledger · deliveries · silences · routing ·
-help); the judge's (board · verdicts · review · help, the review tab carrying
+The tabs: the pipe's board answers four questions, a page each (2026-12-07) —
+**now** (does anything need me: the one sentence and the day's activity in one
+card, then only what waits on a person, what is moving without one, what is
+worth knowing, and the latest few), **alerts** (every alert and all it led
+to), **agents** (what agents pressed, held, withheld and proposed through this
+pipe; their grants are set on the operator's door), and **system** deliveries,
+silences, routing, ledger — then help. A list on it draws one line where the
+reader left off, the moment they last left the board, kept in that browser.
+The judge's (board · verdicts · review · help, the review tab carrying
 its count so a disagreement queue is visible without being on screen); the
 investigator's console (work · sessions · approvals · **knowledge** skills,
 agents, memory, prompt · **runtime** system, actions, audit · help). The
