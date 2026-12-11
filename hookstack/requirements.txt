@@ -1,8 +1,8 @@
 # Runtime — four dependencies, the pipe's without its YAML: the door reads no
 # config file. Everything about what an agent may do is a person's decision,
 # kept in the door's own ledger, not a file a container is handed.
-fastapi>=0.165.0
-uvicorn[standard]>=0.55.0
+fastapi>=0.165.2
+uvicorn[standard]>=0.56.0
 aiosqlite>=0.22.1
 httpx>=0.29.0
 
