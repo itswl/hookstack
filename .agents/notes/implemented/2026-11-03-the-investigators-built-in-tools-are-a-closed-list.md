@@ -54,6 +54,10 @@ and Monitor and ToolSearch are refused as tools that do not exist.
   fourteen and the placeholder, nothing deferred and no listed tool renamed
   away. The placeholder called on purpose still answers `No such tool
   available`. The list stays fourteen.
+- Checked at SDK 0.2.193 (CLI 2.1.346, 2026-12-11): the same fifteen, the
+  fourteen and `DeferredToolPlaceholder` (the only entry marked
+  `defer_loading`), no listed tool renamed away; calling the placeholder or
+  `Monitor` still answers `No such tool available`. The list stays fourteen.
 - An operator who wants a tool off the list, such as NotebookEdit or a
   scheduler, adds it in the engine. There is no setting for it, on purpose.
 - Not changed: the console's live plan still reads TodoWrite calls, which no
