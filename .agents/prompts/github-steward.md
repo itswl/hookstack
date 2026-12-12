@@ -289,7 +289,7 @@ cd ../steward-$(date +%F)
    `deps: fastapi 0.165.0, ruff 0.17.5 (Dependabot #a #b #c relocked)`.
    The body is not "bumped some packages"; it says **what was decided**: which
    pins moved and why, what you measured, whether pip-audit raised a CVE, and
-   whether that CVE is reachable on a path these services actually run. `de73f42`
+   whether that CVE is reachable on a path these services actually run. `9cbfbb2`
    is the standard to match.
 5. Close each folded Dependabot PR with one line pointing at the new one. Never
    close silently.
@@ -323,7 +323,7 @@ gh api 'repos/:owner/:repo/dependabot/alerts?state=open&per_page=100'
 gh api 'repos/:owner/:repo/code-scanning/alerts?state=open&per_page=100'
 gh api 'repos/:owner/:repo/secret-scanning/alerts?state=open&per_page=100'
 gh api 'repos/:owner/:repo/security-advisories'
-gh api 'repos/:owner/:repo/branches/main/protection'   # 404 = no protection; the discipline comes from this file alone
+gh api 'repos/:owner/:repo/branches/main/protection'   # 200 = protected; 404 = no protection (discipline comes from this file alone)
 ```
 
 The `gh` token's scopes are `repo`-level and carry **no `security_events`**: the
