@@ -54,7 +54,7 @@ name: hookstack
 
 services:
   hookrelay:
-    image: ghcr.io/itswl/hookrelay:0.13.1@sha256:d6b5333c75c34857425bfac2b09552bc3a1d9ba8243d243c0f22e87b87751428
+    image: ghcr.io/itswl/hookrelay:0.13.2@sha256:17c8ca832753ebb3b5f655eedac46b1c750378cf501781367251fbd812a34f71
     container_name: hs-hookrelay
     restart: unless-stopped
     environment:
@@ -110,7 +110,7 @@ services:
       - sink
 
   hookjudge:
-    image: ghcr.io/itswl/hookjudge:0.13.1@sha256:751d164ecdad7d2be9c86593eba55cd0faa5552dbcfcc8b6af9d611543836ec9
+    image: ghcr.io/itswl/hookjudge:0.13.2@sha256:e31b93514f27e860b258570269c0c55cd8bc4e00ed86c19d8fbcca1648291041
     container_name: hs-hookjudge
     restart: unless-stopped
     environment:
@@ -143,7 +143,7 @@ services:
   # operator would actually have received. It runs from the pipe's own image
   # because that image now carries it — one fewer thing to pull, and no mount.
   sink:
-    image: ghcr.io/itswl/hookrelay:0.13.1@sha256:d6b5333c75c34857425bfac2b09552bc3a1d9ba8243d243c0f22e87b87751428
+    image: ghcr.io/itswl/hookrelay:0.13.2@sha256:17c8ca832753ebb3b5f655eedac46b1c750378cf501781367251fbd812a34f71
     container_name: hs-sink
     restart: unless-stopped
     command: ["python", "-u", "/app/examples/sink.py"]
@@ -156,7 +156,7 @@ services:
   # exactly the hop a real deployment makes to a custom bot's incoming URL.
   # `ops-feishu` in the baked config is `type: bridge` and points here.
   lark-bridge:
-    image: ghcr.io/itswl/lark-bridge:0.13.1@sha256:09c87b37ce93e28fc1685d99c72e4f69e50c15e2fe3bba85e8fcb3a08a0ea486
+    image: ghcr.io/itswl/lark-bridge:0.13.2@sha256:02a68b21715723f9e3596c2660066c640543c4dbbc43c30e327c21038c56f11e
     container_name: hs-lark-bridge
     restart: unless-stopped
     environment:
@@ -174,7 +174,7 @@ services:
   # not a model: it reports itself as `stub-4o-mini`. Point the judge's AI vars
   # at a real provider and this stops being used.
   stub-ai:
-    image: ghcr.io/itswl/hookjudge:0.13.1@sha256:751d164ecdad7d2be9c86593eba55cd0faa5552dbcfcc8b6af9d611543836ec9
+    image: ghcr.io/itswl/hookjudge:0.13.2@sha256:e31b93514f27e860b258570269c0c55cd8bc4e00ed86c19d8fbcca1648291041
     container_name: hs-stub-ai
     restart: unless-stopped
     command: ["python", "-u", "/app/examples/stub_ai.py"]
@@ -186,7 +186,7 @@ services:
   # pipe to the same channels; the disk alert in demo.sh also proposes a
   # two-step procedure the approve button runs against the allowlist below.
   hookprobe:
-    image: ghcr.io/itswl/hookprobe:0.13.1@sha256:ed268cdf7a89e84817dc99f1dd7d79cfca0e958d32b7cbccaec80116a01dbd61
+    image: ghcr.io/itswl/hookprobe:0.13.2@sha256:438cbaefd24f058ea89afd2b840d945b3ab88bf89cc46a6063a42285f927b924
     container_name: hs-hookprobe
     restart: unless-stopped
     # The agent executes arbitrary bash, so the container is bounded even in a
@@ -240,7 +240,7 @@ services:
   # and the last word. A person makes an agent and sets each grant at a rung;
   # `scripts/demo.sh` ends by doing exactly that. docs/agents.md is the page.
   hookstack:
-    image: ghcr.io/itswl/hookstack:0.13.1@sha256:de2455f9f95f624e1aaa10d6da1be1ae1d63b1d011086f7fffb9cff1f0a462c8
+    image: ghcr.io/itswl/hookstack:0.13.2@sha256:4b05ee985d18e5ca6941e6844fda866465f9646cf6f08cdf423787c0f5e65161
     container_name: hs-hookstack
     restart: unless-stopped
     mem_limit: 256m
