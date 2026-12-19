@@ -417,6 +417,30 @@ falls back to "report only"; do not force a release.
 13. **Do not swing the cadence.** If this round concludes the schedule should be
     denser or sparser, put it under "Needs you"; do not edit the external clock.
 
+Decision issues (the only channel to the operator). The operator does not read
+this run's thread or report file; anything that needs their decision, and any
+failure or unhealthy production you could not fix, goes to a GitHub issue:
+
+- One decision per issue. Title: `[decision] <one line>`. Label `needs-decision`
+  (create it if missing; it is the only label you may create). Assign it to
+  `itswl` and start the body with `@itswl` — the issue author is the operator's
+  own account, so without assignment and mention GitHub will not notify them.
+- Body: background with evidence (links, SHAs, log excerpts), numbered options
+  with your recommendation and why, what happens if nobody decides, and what
+  you already did safely. The operator replies with a number; make that enough.
+- Deduplicate: before filing, list open `needs-decision` issues; if the same
+  decision is already open, comment there instead of opening a new one.
+- Consume first: at the start of every run, read open `needs-decision` issues.
+  Where the operator has replied, carry out that decision, report the result in
+  the issue, and close it. Where they have not replied, skip that item, do the
+  rest of the maintenance, and do not nag (one reminder comment after two
+  unanswered rounds at most).
+- Silence is the default: a routine run with no decision needed files nothing.
+  Never put secrets, credentials, tokens, or private data in an issue body.
+
+L3 items ("Needs you") are filed as decision issues, one per item; the report
+lists their numbers. The report file stays as the local archive.
+
 ## 8. The report
 
 Write `reports/github-steward/<UTC timestamp>.md` (for example
