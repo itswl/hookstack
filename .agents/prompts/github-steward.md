@@ -261,7 +261,7 @@ into #63.
 | --- | --- |
 | pip group (one per service, the door's included) | Close it, fold the bumps into one `deps:` PR, regenerate locks with `scripts/relock.sh` |
 | Docker base image (a patch within the same major) | Its own small PR changing the Dockerfile tag; run that service's gate plus `docker build`; merge under L2 when green |
-| Actions versions | Its own small PR; workflow changes are a red line, so **report it and let a person look**, unless this round has a written authorisation |
+| Actions versions | Its own small PR; workflow changes are a red line, so **do not merge it: file the merge as a decision issue (§7) and let a person look**, unless this round has a written authorisation |
 | Major bump / SDK / new dependency | L3. Leave the bot's PR open, write it into "Needs you" |
 
 The pip recipe:
@@ -294,7 +294,8 @@ cd ../steward-$(date +%F)
 5. Close each folded Dependabot PR with one line pointing at the new one. Never
    close silently.
 6. Cannot land it (red gate, conflict, major): keep the bot's PR open, leave a
-   comment saying where it stopped, and put it in "Needs you".
+   comment saying where it stopped, and put it in "Needs you" as a decision
+   issue (§7).
 
 **Outside contributors' PRs:** read the diff, write the review, reach a clear
 verdict (mergeable / needs X / wrong direction). **Do not merge**, do not push
@@ -332,11 +333,11 @@ reads work, drafting a private advisory returns 403. A 403 is recorded as
 
 | Situation | Action |
 | --- | --- |
-| critical/high and reachable | Immediately: top of the report, plus a `high` signal if the pipe is reachable; prepare the minimal fix PR whose description says only what validation got stricter; do not merge, do not publish, wait for a person |
+| critical/high and reachable | Immediately: top of the report, a `high` signal, and the decision issue in the private inbox (§7) — never an issue in this repository until the fix ships; prepare the minimal fix PR whose description says only what validation got stricter; do not merge, do not publish, wait for a person |
 | high but not reachable today | Write the reachability argument (which path, what would make it reachable) and fix through the dependency or code lane with that paragraph in the body |
 | medium/low | The normal dependency lane; one line in the report |
-| secret scanning hit | **Never write the value anywhere**, report and logs included; say which secret, which commit, and that it should be rotated |
-| private report / GHSA | Read only, no public comment; put "who, which service, what decision is needed" under "Needs you" |
+| secret scanning hit | **Never write the value anywhere**, report and logs included; the rotation decision is a private-inbox issue (§7) naming the alert number, type and commit — nothing about it in this repository before the rotation |
+| private report / GHSA | Read only, no public comment; "who, which service, what decision is needed" goes into a private-inbox decision issue (§7) and the report, never an issue here |
 | unsure | Treat it as high and hand it to a person |
 
 The principle: fix first, talk after. Until the fix ships, the public sentence
@@ -357,7 +358,8 @@ bash scripts/gate.sh                  # more than one
 
 PR body: the problem in one line, the change in one line, how it was verified in
 one line, `Closes #N`. **One PR, one thing.** If the fix needs a design
-decision, do not open the PR — write it into "Next round".
+decision, do not open the PR — file it as a decision issue (§7) and name the
+issue number under "Next round".
 
 ### 6.7 Release (off by default)
 
@@ -441,6 +443,20 @@ failure or unhealthy production you could not fix, goes to a GitHub issue:
 L3 items ("Needs you") are filed as decision issues, one per item; the report
 lists their numbers. The report file stays as the local archive.
 
+What is already public decides which repository a decision issue goes to. This
+repository is public and `SECURITY.md` closes its issue tracker to
+vulnerabilities. A decision lands here only when everything the issue would say
+is already public: a published advisory or Dependabot alert, named by its ID
+and package. Reachability, the affected path, a private report, an unpublished
+draft advisory, a secret-scanning hit — none of that enters a title, a label, a
+comment or an issue in this repository, and before a fix ships the only public
+sentence is "some input validation got stricter". Those decisions are filed in
+the private inbox `itswl/steward-inbox` with the same title, label, assignee
+and body rules; the report names them as `steward-inbox#N`. Consume-first and
+the deduplication check read both repositories. A `high` card (§6.5) goes with
+every inbox issue; a refused card is one line in the report, never a reason to
+widen the audience.
+
 ## 8. The report
 
 Write `reports/github-steward/<UTC timestamp>.md` (for example
@@ -460,7 +476,7 @@ What this round did, where it stopped (three lines at most).
 | Action | Object | Result | Evidence (link/SHA) |
 
 ## Needs you (≤5)
-1. What · why it has to be you · the suggested action
+1. What · why it has to be you · the suggested action · the decision issue (`#N`, or `steward-inbox#N`)
 
 ## What I did not do / could not see
 - endpoints returning 403, PRs skipped, fixes abandoned, logs unread
