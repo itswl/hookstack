@@ -59,8 +59,19 @@ lsof -nP -iTCP:8100 -iTCP:8088 -iTCP:8400 -sTCP:LISTEN 2>/dev/null || true
 
 ## 2. 准备 `.env` 和 data 目录
 
-1. 复制 `.private-terms.example` 为 `.private-terms`，让用户补上私有词（一行一个）。
-2. 用 `umask 077` 创建 `.env`。`deploy/docker-compose.work.yml` 用 `${NAME:?}` 要求下列变量非空：
+先运行脚手架：它会以 700 权限创建 `work-data/` 下各目录、在 `.private-terms`
+不存在时从示例复制、向 `.env` 追加缺失的随机密钥和默认 TLS 变量，并为只有用户能提供的
+值追加空行。已有文件和已有行绝不覆盖，输出只列键名、不打印值：
+
+```bash
+python3 scripts/init-work-env.py
+```
+
+然后让用户补全它列出的空值（Webhook、模型 key、AWS profile、MCP 工具名等）以及
+`.private-terms`。需要手工核对时的细节：
+
+1. `.private-terms` 已从 `.private-terms.example` 复制，让用户补上私有词（一行一个）。
+2. 下面是 `deploy/docker-compose.work.yml` 用 `${NAME:?}` 要求非空的变量（随机值脚手架都会生成）：
 
    ```
    WATCH_INGEST_SECRET          WATCH_DUE_SECRET            WATCH_EVENT_SECRET
@@ -109,12 +120,16 @@ python3 scripts/egress-tls.py --env-file .env
 - `work-data/egress-tls/`：私有 CA、`aws-key-ids`、`api-keys.sha256`、`lark-webhooks.sha256`、`key-hosts`、`eks-ca.pem`（只挂进 `doors`）；
 - `work-data/egress-public/ca.crt`：公钥 CA（挂进 probes 并通过 `NODE_EXTRA_CA_CERTS` 生效）。
 
-然后往 `.env` 加两行：
+脚手架 `scripts/init-work-env.py` 已经写好了这两行（保留即可）：
 
 ```env
 EGRESS_INSPECT_DIR=/run/egress-tls
 EGRESS_CA_CERT=/run/egress-tls/ca.crt
 ```
+
+凭据检查现在是基线要求：配置了模型凭据或 Lark webhook 但没开启检查，或者生成的
+文件、公钥 CA、模型 key 哈希缺失时，`scripts/doctor.py` 和
+`scripts/deploy_preflight.py` 会直接失败，不再只是警告。
 
 注意：
 - 不要打印 `ca.key` 或名单的来源值；看文件存在和条数可以。
@@ -170,6 +185,7 @@ docker compose -p hookstack-work --env-file .env -f deploy/docker-compose.work.y
 python3 scripts/doctor.py --no-http
 python3 scripts/doctor.py
 python3 scripts/audit_egress.py
+bash scripts/hardening-smoke.sh   # 用 Docker 起 doors 容器做加固冒烟，不需要外部凭据
 ```
 
 预期：容器都是 running/healthy；doctor 没有 FAIL；egress 检查显示文件齐全、

@@ -96,6 +96,16 @@ jobs:
         run: python3 scripts/assert_design.py
       - name: agent notes keep their shape
         run: python3 scripts/assert_agent_notes.py
+      # ci-stack's estate job skips Dependabot pull requests because GitHub
+      # gives them no secrets; a release tag is cut from a commit that must
+      # still meet the list. The secret is available to tag pushes.
+      - name: no estate identifiers in the release tree
+        env:
+          ESTATE_IDENTIFIERS: ${{ secrets.ESTATE_IDENTIFIERS }}
+          ESTATE_GUARD_REQUIRED: "1"
+        run: |
+          printf '%s' "$ESTATE_IDENTIFIERS" > .estate-identifiers
+          python3 scripts/assert_no_estate_identifiers.py
 
   images:
     needs: [gate, stack]

@@ -42,6 +42,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The estate guard needs a repository secret, which GitHub does not hand to
+  # pull requests from forks OR Dependabot. It also used to live in the docs job,
+  # which skips a push whose head commit is a PR merge commit — so a merged
+  # change could enter main without ever meeting the list. This job runs on
+  # every event, including merge pushes; the steps below decide which side gets
+  # the real check and which side gets a note naming why it could not run.
+  estate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: estate identifiers
+        if: >-
+          ${{
+            github.event_name != 'pull_request' ||
+            (github.event.pull_request.head.repo.full_name == github.repository &&
+             github.actor != 'dependabot[bot]' &&
+             !startsWith(github.head_ref || '', 'dependabot/'))
+          }}
+        env:
+          ESTATE_IDENTIFIERS: ${{ secrets.ESTATE_IDENTIFIERS }}
+          ESTATE_GUARD_REQUIRED: "1"
+        run: |
+          printf '%s' "$ESTATE_IDENTIFIERS" > .estate-identifiers
+          python3 scripts/assert_no_estate_identifiers.py
+      - name: estate identifiers (no repository secret for this pull request)
+        if: >-
+          ${{
+            github.event_name == 'pull_request' &&
+            (github.event.pull_request.head.repo.full_name != github.repository ||
+             github.actor == 'dependabot[bot]' ||
+             startsWith(github.head_ref || '', 'dependabot/'))
+          }}
+        run: |
+          echo "This pull request comes from a fork or Dependabot, which receive no repository secrets."
+          echo "The estate guard runs on the push/merge to main and in the release stack job."
+
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -83,22 +122,8 @@ jobs:
         run: python3 scripts/assert_mount_aware.py
       - name: agent notes keep their shape
         run: python3 scripts/assert_agent_notes.py
-      # ESTATE_GUARD_REQUIRED makes a missing list a failure: an unset secret
-      # writes a zero-byte file, which would otherwise read as "clean".
-      # A pull request from a fork gets no secrets at all, so there the list
-      # cannot exist: the next step says so instead of failing every outside
-      # contribution, and the push that merges it runs the guard with the list.
-      - name: estate identifiers
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          ESTATE_IDENTIFIERS: ${{ secrets.ESTATE_IDENTIFIERS }}
-          ESTATE_GUARD_REQUIRED: "1"
-        run: |
-          printf '%s' "$ESTATE_IDENTIFIERS" > .estate-identifiers
-          python3 scripts/assert_no_estate_identifiers.py
-      - name: estate identifiers (not on a fork's pull request)
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        run: echo "A fork's pull request gets no secrets, so the estate list is not here; the guard runs on the merge to main."
+      # The estate guard is its own job above: it needs a repository secret and
+      # must run on merge commits too, which this job skips on purpose.
       # Not a dependency resolve — that would need a network round trip per
       # service and minutes per run, so it would end up scheduled and skipped.
       # This reads the two files and asks whether they still agree, which is
@@ -167,10 +192,10 @@ jobs:
       - name: the sidecars, the watch wrapper and the bridge pass their tests
         run: |
           pip install "$(grep -E '^pytest==' hookrelay/requirements.lock)" "$(grep -E '^ruff==' hookrelay/requirements.txt)"
-          python3 -m compileall -q deploy/sidecars deploy/watch skills/weekly-review
-          ruff check deploy/sidecars deploy/watch skills/weekly-review
-          ruff format --check deploy/sidecars deploy/watch skills/weekly-review
-          python3 -m pytest -q deploy/sidecars/tests deploy/watch/tests skills/weekly-review/tests
+          python3 -m compileall -q deploy/sidecars deploy/watch skills/weekly-review scripts
+          ruff check deploy/sidecars deploy/watch skills/weekly-review scripts
+          ruff format --check deploy/sidecars deploy/watch skills/weekly-review scripts
+          python3 -m pytest -q deploy/sidecars/tests deploy/watch/tests skills/weekly-review/tests scripts/tests
           python3 -m pytest -q deploy/lark-bridge/tests
 
   stack:
@@ -260,3 +285,11 @@ jobs:
           PY
           fi
           exit "$status"
+      # The family smoke boots the published demo images; it does not boot the
+      # work stack's doors container with TLS inspection and ro-proxy wired.
+      # This live check starts doors.py on python:3.15-slim from the working
+      # tree with a generated CA and no external credentials, then asserts the
+      # container actually refuses an off-list host, a plain-HTTP inspected hit,
+      # a foreign API key, a foreign Lark webhook and a wrong ro-proxy token.
+      - name: the doors hardening works in a real container
+        run: bash scripts/hardening-smoke.sh

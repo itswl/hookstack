@@ -195,7 +195,7 @@ def file_checks(env: dict[str, str], config_text: str, env_file: Path) -> list[C
         ca_ok = str(env.get("EGRESS_CA_CERT") or "").strip() == "/run/egress-tls/ca.crt" and public_ca.is_file()
         checks.append(
             Check(
-                OK if ca_ok else SHOULD,
+                OK if ca_ok else MUST,
                 "egress CA trust",
                 "EGRESS_CA_CERT points at the generated public CA"
                 if ca_ok
@@ -209,7 +209,7 @@ def file_checks(env: dict[str, str], config_text: str, env_file: Path) -> list[C
         if has_provider and hashes == 0:
             checks.append(
                 Check(
-                    SHOULD,
+                    MUST,
                     "egress API key hashes",
                     "api-keys.sha256 is empty while a model credential is set; inspected host requests will be refused",
                     "rerun scripts/egress-tls.py after setting the provider key in .env",
@@ -218,7 +218,7 @@ def file_checks(env: dict[str, str], config_text: str, env_file: Path) -> list[C
     elif has_provider or has_lark:
         checks.append(
             Check(
-                SHOULD,
+                MUST,
                 "egress TLS inspection",
                 "EGRESS_INSPECT_DIR is empty; the allowlist bounds WHERE but accepts another deployment's key",
                 "python3 scripts/egress-tls.py, then set EGRESS_INSPECT_DIR=/run/egress-tls and "

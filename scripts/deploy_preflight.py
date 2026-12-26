@@ -195,8 +195,23 @@ def unreachable_vars(env: dict[str, str], texts: list[str]) -> list[str]:
 
 
 def egress_problems(root: Path, env: dict[str, str]) -> list[str]:
-    """When inspection is switched on, its generated files must exist host-side."""
-    if not str(env.get("EGRESS_INSPECT_DIR") or "").strip():
+    """Credential-bound TLS inspection is part of the baseline, not a suggestion.
+
+    A deployment holding a model key or a Lark webhook is refused without it:
+    the allowlist bounds WHERE, not WHOSE credential, and a missing generated
+    directory would make doors exit at boot anyway. When enabled, the generated
+    files, the probes' CA trust and the provider-key hashes must all be present.
+    """
+    inspect = str(env.get("EGRESS_INSPECT_DIR") or "").strip()
+    has_provider = any(str(env.get(name) or "").strip() for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"))
+    has_lark = any(str(env.get(name) or "").strip() for name in ("LARK_WATCH_WEBHOOK", "LARK_PLAN_WEBHOOK"))
+    if not inspect:
+        if has_provider or has_lark:
+            return [
+                "EGRESS_INSPECT_DIR is empty while a model credential or Lark webhook is configured — "
+                "run scripts/egress-tls.py and set EGRESS_INSPECT_DIR=/run/egress-tls and "
+                "EGRESS_CA_CERT=/run/egress-tls/ca.crt in .env"
+            ]
         return []
     explicit = str(env.get("EGRESS_TLS_HOST_DIR") or "").strip()
     if explicit:
@@ -204,13 +219,26 @@ def egress_problems(root: Path, env: dict[str, str]) -> list[str]:
     else:
         candidates = [root / "probe-data" / "egress-tls", root / "work-data" / "egress-tls"]
     wanted = ("ca.crt", "ca.key", "aws-key-ids", "api-keys.sha256", "key-hosts", "lark-webhooks.sha256")
-    if not any(all((c / name).is_file() for name in wanted) for c in candidates):
+    found = next((c for c in candidates if all((c / name).is_file() for name in wanted)), None)
+    if found is None:
         return [
             "EGRESS_INSPECT_DIR is set but no generated egress-tls directory with "
             f"{', '.join(wanted)} exists (looked in {', '.join(str(c) for c in candidates)}) — "
             "run scripts/egress-tls.py first"
         ]
-    return []
+    problems: list[str] = []
+    public_ca = found.parent / "egress-public" / "ca.crt"
+    if str(env.get("EGRESS_CA_CERT") or "").strip() != "/run/egress-tls/ca.crt" or not public_ca.is_file():
+        problems.append(
+            "EGRESS_CA_CERT must be /run/egress-tls/ca.crt and the generated public CA must exist at "
+            f"{public_ca} — set it in .env, run scripts/egress-tls.py and recreate the probes"
+        )
+    if has_provider and not (found / "api-keys.sha256").read_text(encoding="utf-8").split():
+        problems.append(
+            "api-keys.sha256 is empty while a model credential is configured — rerun scripts/egress-tls.py "
+            "after setting the provider key"
+        )
+    return problems
 
 
 def main(argv: list[str]) -> int:
@@ -253,13 +281,6 @@ def main(argv: list[str]) -> int:
         )
         for name in stranded:
             print(f"    {name}")
-    provider = any(env.get(name) for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"))
-    if provider and not str(env.get("EGRESS_INSPECT_DIR") or "").strip():
-        print(
-            "  WARNING: a model credential is set but EGRESS_INSPECT_DIR is empty — the egress allowlist "
-            "bounds WHERE, not WHOSE key; run scripts/egress-tls.py and enable credential inspection "
-            "(docs/agent-deploy.md)"
-        )
     return 0
 
 

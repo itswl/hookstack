@@ -77,11 +77,26 @@ user's answers into tracked files.
 
 ## 2. Prepare `.env` and data directories
 
-1. Copy `.private-terms.example` to `.private-terms` and ask the user to add
-   their company/people/internal domains (one per line). Same for
+Run the scaffold first — it creates `work-data/` with mode 700, copies
+`.private-terms.example` to `.private-terms` when absent, appends missing random
+secrets and the required default TLS variables to `.env`, and appends empty
+lines for the values only the user can give. It never overwrites existing lines
+or files and prints key names, never values:
+
+```bash
+python3 scripts/init-work-env.py
+```
+
+Then ask the user to fill the empty `*_TOKEN`/`*_SECRET`/Webhook/model/AWS/MCP
+values it listed (and their `.private-terms`). The manual detail, if you need
+to check or repair it:
+
+1. `.private-terms` is created from `.private-terms.example`; ask the user to
+   add their company/people/internal domains (one per line). Same for
    `.estate-identifiers` when developing this repository.
-2. Create `.env` with `umask 077`. Compose requires these non-empty (they use
-   `${NAME:?}` in `deploy/docker-compose.work.yml`):
+2. Compose requires these non-empty (they use `${NAME:?}` in
+   `deploy/docker-compose.work.yml`) — the scaffold generates all the random
+   ones:
 
    ```
    WATCH_INGEST_SECRET          WATCH_DUE_SECRET            WATCH_EVENT_SECRET
@@ -138,12 +153,17 @@ It reads `.env` (provider keys, Anthropic base URL, Lark webhook URLs, optional
 - `work-data/egress-public/ca.crt` — public CA (mounted into probes and passed
   via `NODE_EXTRA_CA_CERTS`).
 
-Then add to `.env`:
+`scripts/init-work-env.py` already writes these two lines (keep them):
 
 ```env
 EGRESS_INSPECT_DIR=/run/egress-tls
 EGRESS_CA_CERT=/run/egress-tls/ca.crt
 ```
+
+Inspection is part of the baseline: `scripts/doctor.py` and
+`scripts/deploy_preflight.py` fail (not warn) when a model credential or Lark
+webhook is configured without it, or when the generated files, public CA or
+provider-key hashes are missing.
 
 Notes for the agent:
 - Do **not** print `ca.key` or the hash files' source values. Listing directory
@@ -212,6 +232,7 @@ docker compose -p hookstack-work --env-file .env -f deploy/docker-compose.work.y
 python3 scripts/doctor.py --no-http
 python3 scripts/doctor.py                      # with the stack running
 python3 scripts/audit_egress.py
+bash scripts/hardening-smoke.sh                # doors container check (uses Docker; no external credentials)
 ```
 
 Expected: every container `running`/`healthy`; doctor has no `FAIL`; egress

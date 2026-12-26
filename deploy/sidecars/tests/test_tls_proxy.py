@@ -79,6 +79,7 @@ def test_inspection_is_off_by_default_and_fails_closed_when_enabled(tmp_path, mo
 
 def test_gate_loads_and_covers_aws_and_key_hosts(tmp_path, monkeypatch) -> None:
     generated = _generated(tmp_path / "egress-tls")
+    monkeypatch.setenv("EGRESS_TMP_DIR", str(tmp_path / "not-created-yet"))
     p = _reload(monkeypatch, tmp_path, str(generated))
     server = p.build()
     try:
@@ -86,6 +87,7 @@ def test_gate_loads_and_covers_aws_and_key_hosts(tmp_path, monkeypatch) -> None:
         assert p.GATE.applies_to("sts.amazonaws.com")
         assert p.GATE.applies_to("api.anthropic.com")
         assert not p.GATE.applies_to("example.test")
+        assert (tmp_path / "not-created-yet").is_dir()
     finally:
         server.server_close()
 

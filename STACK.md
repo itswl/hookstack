@@ -261,6 +261,10 @@ an earlier reference deployment; `docs/agent-deploy.md` is the step-by-step runb
 person, and `scripts/doctor.py` checks the result.
 
 ```bash
+# 0. scaffold the ignored data directories, random secrets and TLS defaults
+#    without overwriting anything that already exists
+python3 scripts/init-work-env.py
+
 # 1. credential-bound TLS at the egress proxy: only this deployment's AWS/EKS
 #    keys, API keys and Lark webhook tokens pass an allowlisted host
 python3 scripts/egress-tls.py --env-file .env
@@ -279,7 +283,15 @@ python3 scripts/audit_egress.py --tail 10
 # 4. weekly review (read-only) and a pre-commit guard for private terms
 python3 skills/weekly-review/collect.py --from 2026-12-01T00:00:00+08:00
 ln -s ../../scripts/check-private.py .git/hooks/pre-commit
+
+# 5. live container check of the doors hardening (Docker; run in CI too)
+bash scripts/hardening-smoke.sh
 ```
+
+`doctor.py` and `deploy_preflight.py` now treat credential-bound TLS inspection
+as required whenever a model credential or Lark webhook is configured: an empty
+`EGRESS_INSPECT_DIR` or missing generated files/CA/hashes is a failure, not a
+warning.
 
 For the `prod` compose (which does not use an internal network), the optional
 `hookprobe/deploy/docker-compose.netguard.yml` override installs a default-deny

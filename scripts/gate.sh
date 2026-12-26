@@ -156,6 +156,7 @@ hookrelay/.venv/bin/python -m ruff format --check scripts
 for f in scripts/*.py; do
   head -1 "$f" | grep -q '^#!' && [ ! -x "$f" ] && { echo "$f has a shebang and no executable bit"; exit 1; }
 done
+hookrelay/.venv/bin/python -m pytest -q scripts/tests
 echo "scripts: OK"
 
 

@@ -386,6 +386,8 @@ class Gate:
         # /tmp is part of a read_only rootfs in the doors container; compose
         # sets EGRESS_TMP_DIR to a writable volume path (/data/...) when enabled.
         tmp_dir = os.environ.get("EGRESS_TMP_DIR", "").strip() or None
+        if tmp_dir:
+            Path(tmp_dir).mkdir(parents=True, exist_ok=True)
         self.work = Path(tempfile.mkdtemp(prefix="tls-gate-", dir=tmp_dir))
         self.leaf_key = self.work / "leaf.key"
         self.openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(self.leaf_key))

@@ -52,9 +52,21 @@ def test_a_thin_env_names_the_three_pilot_zero_locks(tmp_path: Path) -> None:
     assert levels["card-action secret"] == doctor.MUST
 
 
+def _egress_tls(data: Path) -> None:
+    tls, public = data / "egress-tls", data / "egress-public"
+    tls.mkdir(parents=True)
+    public.mkdir(parents=True)
+    for name in ("ca.crt", "ca.key", "aws-key-ids", "key-hosts", "lark-webhooks.sha256"):
+        (tls / name).write_text("x\n", encoding="utf-8")
+    (tls / "api-keys.sha256").write_text("0" * 64 + "\n", encoding="utf-8")
+    (public / "ca.crt").write_text("cert\n", encoding="utf-8")
+
+
 def test_a_complete_env_has_nothing_to_fix(tmp_path: Path) -> None:
     allow = tmp_path / "allow.txt"
     allow.write_text("kubectl rollout restart .*\n", encoding="utf-8")
+    data = tmp_path / "work-data"
+    _egress_tls(data)
     env = {
         "HOOKRELAY_READ_TOKEN": "read",
         "WORK_ADMIN_TOKEN": "admin",
@@ -64,6 +76,9 @@ def test_a_complete_env_has_nothing_to_fix(tmp_path: Path) -> None:
         "HOOKPROBE_PUBLIC_URL": "https://node.example/ui",
         "HOOKPROBE_REMEDIATION_ALLOWLIST": str(allow),
         "BACKUP_OFFSHOST_DEST": "rsync://backup/hookstack",
+        "EGRESS_INSPECT_DIR": "/run/egress-tls",
+        "EGRESS_CA_CERT": "/run/egress-tls/ca.crt",
+        "EGRESS_TLS_HOST_DIR": str(data),
     }
     checks = doctor.file_checks(env, CONFIG, tmp_path / ".env")
     levels = _levels(checks)
