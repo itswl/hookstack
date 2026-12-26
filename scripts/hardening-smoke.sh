@@ -24,7 +24,7 @@ NAME=hs-hardening-doors
 TMP=$(mktemp -d)
 cleanup() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
-  rm -rf "$TMP"
+  rm -rf "$TMP" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -81,7 +81,10 @@ while True:
     threading.Thread(target=conn.close, daemon=True).start()
 PY
 
-docker run -d --name "$NAME" --read-only --tmpfs /tmp \
+# Run as the calling user: the container writes its ledger and TLS leaves into
+# bind-mounted directories under $TMP, and root-owned files would survive the
+# runner's cleanup and fail the EXIT trap after every assertion passed.
+docker run -d --name "$NAME" --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp \
   -v "$PWD/deploy/sidecars:/app:ro" \
   -v "$TMP/data/egress-tls:/run/egress-tls:ro" \
   -v "$TMP/data/ro-proxy:/ro-proxy:ro" \
