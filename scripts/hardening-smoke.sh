@@ -78,7 +78,7 @@ docker run -d --name "$NAME" --read-only --tmpfs /tmp \
   -e ROPROXY_CONFIG_DIR=/ro-proxy/config \
   -e ROPROXY_CREDS_ROOT=/ro-proxy/creds \
   -e ROPROXY_LEDGER_DIR=/data/ro-proxy \
-  -e INGRESS_FORWARD= \
+  -e INGRESS_FORWARD=18092:127.0.0.1:1 \
   python:3.15-slim python3 -u /app/doors.py >/dev/null
 
 ready=""
