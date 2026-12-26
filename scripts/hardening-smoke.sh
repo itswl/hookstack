@@ -29,7 +29,11 @@ cleanup() {
 trap cleanup EXIT
 
 fail() {
+  local msg logs
+  msg=$(printf '%s' "$1" | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-1200)
+  logs=$(docker logs "$NAME" 2>&1 | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-3000)
   printf 'HARDENING RED — %s\n' "$1" >&2
+  echo "::error title=hardening smoke::${msg} || logs: ${logs}"
   docker logs "$NAME" >&2 || true
   exit 1
 }

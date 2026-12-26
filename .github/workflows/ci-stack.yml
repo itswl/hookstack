@@ -240,6 +240,14 @@ jobs:
             hookstack.cache-to=type=gha,scope=stack-hookstack,mode=max
             lark-bridge.cache-from=type=gha,scope=stack-lark-bridge
             lark-bridge.cache-to=type=gha,scope=stack-lark-bridge,mode=max
+      # The family smoke boots the published demo images; it does not boot the
+      # work stack's doors container with TLS inspection and ro-proxy wired.
+      # This live check starts doors.py on python:3.15-slim from the working
+      # tree with a generated CA and no external credentials, then asserts the
+      # container actually refuses an off-list host, a plain-HTTP inspected hit,
+      # a foreign API key, a foreign Lark webhook and a wrong ro-proxy token.
+      - name: the doors hardening works in a real container
+        run: bash scripts/hardening-smoke.sh
       # No "logs on failure" step. There was one, and it could never print
       # anything: the smoke arms an EXIT trap that runs `docker compose down -v`,
       # so by the time a failure:() step ran there were no containers left to
@@ -285,11 +293,3 @@ jobs:
           PY
           fi
           exit "$status"
-      # The family smoke boots the published demo images; it does not boot the
-      # work stack's doors container with TLS inspection and ro-proxy wired.
-      # This live check starts doors.py on python:3.15-slim from the working
-      # tree with a generated CA and no external credentials, then asserts the
-      # container actually refuses an off-list host, a plain-HTTP inspected hit,
-      # a foreign API key, a foreign Lark webhook and a wrong ro-proxy token.
-      - name: the doors hardening works in a real container
-        run: bash scripts/hardening-smoke.sh
