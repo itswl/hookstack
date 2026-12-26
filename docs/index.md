@@ -36,6 +36,7 @@ The investigator is the product. The pipe and the judge are the smallest alertin
   two allowlisted commands, the alert resolved. [docs/quickstart.md](quickstart.md)
   has the rest of it — a real model, the boards, the half-day path.
 - **Ten minutes: an agent on the controls:** [docs/agents.md](agents.md) — make an agent in shadow, read what it would have done, raise one grant. The door is in the published quickstart since 0.12.0, and in `docker compose up` from source.
+- **For the agent doing the deploying:** [docs/agent-deploy.md](agent-deploy.md) (中文：[docs/zh/agent-deploy.md](zh/agent-deploy.md)) — the step-by-step runbook: what to ask, where secrets go, egress TLS inspection, read-only proxy, netguard, verification and day-2 habits.
 - **Half a day, for real:** [STACK.md](https://github.com/itswl/hookstack/blob/main/STACK.md) runs all four from source; [docs/containment.md](containment.md) is the boundary map you read *before* pointing it at a cluster.
 - **What it does, in full:** [docs/what-you-get.md](what-you-get.md).
 

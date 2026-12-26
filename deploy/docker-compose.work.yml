@@ -42,7 +42,7 @@ name: hookstack-work
 x-probe-proxy: &probe-proxy
   HTTP_PROXY: ${HOOKPROBE_EGRESS_PROXY:-http://egress-proxy:8888}
   HTTPS_PROXY: ${HOOKPROBE_EGRESS_PROXY:-http://egress-proxy:8888}
-  NO_PROXY: ${HOOKPROBE_NO_PROXY:-127.0.0.1,localhost,host.docker.internal,hookrelay,sink,egress-proxy,mcp-gate,watch-signer}
+  NO_PROXY: ${HOOKPROBE_NO_PROXY:-127.0.0.1,localhost,host.docker.internal,hookrelay,sink,egress-proxy,mcp-gate,watch-signer,ro-proxy,github-proxy,jira-proxy,grafana-proxy}
   # No instance metadata service exists on the probes' network, and their AWS
   # credentials are files. Without this, an AWS CLI call whose profile names no
   # region asks 169.254.169.254 for one through the proxy above, and each ask
@@ -51,6 +51,13 @@ x-probe-proxy: &probe-proxy
   # The CLI now says "specify a region" instead; the posture check skips the
   # metadata question for the same reason.
   AWS_EC2_METADATA_DISABLED: "true"
+  # When credential-bound inspection is on, the proxy terminates TLS for AWS,
+  # EKS and the API-key hosts with the CA scripts/egress-tls.py generated. The
+  # probes get the public half only, under /run/egress-tls/ca.crt. Empty keeps
+  # the default tunnel-only behaviour. Node-based clients (the Claude CLI)
+  # append this file to their built-in roots; aws/kubectl are pointed at the
+  # same CA by scripts/egress-tls.py rewriting their config files.
+  NODE_EXTRA_CA_CERTS: ${EGRESS_CA_CERT:-}
 
 services:
   hookrelay:
@@ -212,15 +219,23 @@ services:
     mem_limit: 256m
     networks:
       default:
-        aliases: [egress-proxy, mcp-gate, probe-ingress]
+        aliases: [egress-proxy, mcp-gate, probe-ingress, ro-proxy, github-proxy, jira-proxy, grafana-proxy]
       probe_net:
-        aliases: [egress-proxy, mcp-gate, probe-ingress]
+        aliases: [egress-proxy, mcp-gate, probe-ingress, ro-proxy, github-proxy, jira-proxy, grafana-proxy]
     volumes:
       - ./sidecars:/app:ro
       # The gate's refusals are the point of keeping this: the only place that
       # can say "a run asked for a tool nobody gave it". The directory keeps
-      # its old name so the ledger's history stays one file.
+      # its old name so the ledger's history stays one file. The read-only
+      # proxy's ledger lives under /data/ro-proxy in the same volume.
       - ../work-data/mcp-gate:/data
+      # The generated CA (public + private key) and credential allowlists from
+      # scripts/egress-tls.py. Only this container mounts the private half.
+      - ../work-data/egress-tls:/run/egress-tls:ro
+      # Read-only proxy upstream configs and real credentials (ro_proxy.py):
+      # config/<name>.json and creds/<name>-proxy/; create them with
+      # scripts/ro-proxy-init.py. Never mounted into a probe.
+      - ../work-data/ro-proxy:/ro-proxy:ro
     environment:
       # `@aws-api` is any AWS service API endpoint in any region and `@aws-s3`
       # is a bucket (deploy/sidecars/proxy.py, SHAPES). They replaced
@@ -235,8 +250,10 @@ services:
       # This compose's own peers reached through the proxy. A listed external
       # name must resolve to a public address; a peer named here must resolve
       # inside the compose network — a peer name that has fallen through to the
-      # host's resolver is not the peer, and is refused.
-      EGRESS_INTERNAL: ${EGRESS_INTERNAL:-hookrelay,sink}
+      # host's resolver is not the peer, and is refused. The ro-proxy aliases
+      # are listed so a client that ignores NO_PROXY still degrades to an
+      # in-network route rather than a refusal.
+      EGRESS_INTERNAL: ${EGRESS_INTERNAL:-hookrelay,sink,ro-proxy,github-proxy,jira-proxy,grafana-proxy}
       MCPGATE_UPSTREAM: ${WATCH_CHAT_MCP_URL:-http://host.docker.internal:52222/mcp/}
       # A second MCP server shares this port as a route: replace the line above
       # with one MCPGATE_ROUTE_<NAME>=<url> per server, write each node's list
@@ -258,6 +275,28 @@ services:
       # an address nobody listed used to be one WARNING line in a container log
       # that a recreate throws away.
       EGRESS_LEDGER: /data/egress.jsonl
+      # Credential-bound TLS inspection (deploy/sidecars/tls_gate.py). Empty
+      # keeps the allowlist-only tunnel. After `python3 scripts/egress-tls.py`,
+      # set EGRESS_INSPECT_DIR=/run/egress-tls in .env and recreate doors and
+      # the probes: the generated dir missing or malformed refuses to start.
+      EGRESS_INSPECT_DIR: ${EGRESS_INSPECT_DIR:-}
+      # doors' rootfs is read-only; the gate mints per-host leaf certificates
+      # under this writable volume path when inspection is enabled.
+      EGRESS_TMP_DIR: /data/egress-tmp
+      # Ledger size cap and backups for egress.jsonl and calls.jsonl (common.Ledger).
+      EGRESS_LEDGER_MAX_BYTES: ${EGRESS_LEDGER_MAX_BYTES:-10485760}
+      EGRESS_LEDGER_BACKUPS: ${EGRESS_LEDGER_BACKUPS:-3}
+      # Refusals worth an operator's eye go to the alarm webhook (defaults to
+      # hookprobe's own self-alarm URL), rate-limited and folded.
+      EGRESS_ALARM_URL: ${EGRESS_ALARM_URL:-${HOOKPROBE_ALARM_URL:-}}
+      EGRESS_ALARM_MIN_INTERVAL_SECONDS: ${EGRESS_ALARM_MIN_INTERVAL_SECONDS:-300}
+      EGRESS_ALARM_REASONS: ${EGRESS_ALARM_REASONS:-}
+      # Read-only proxy (deploy/sidecars/ro_proxy.py): real upstream credentials
+      # stay here; probes reach <name>-proxy:8091 with the per-upstream token.
+      ROPROXY_CONFIG_DIR: /ro-proxy/config
+      ROPROXY_CREDS_ROOT: /ro-proxy/creds
+      ROPROXY_LEDGER_DIR: /data/ro-proxy
+      ROPROXY_PORT: ${ROPROXY_PORT:-8091}
       INGRESS_FORWARD: 8088:probe-plan:8088,8089:probe-watch:8088,8090:probe-work:8088
       TZ: ${WATCH_TZ:-Asia/Singapore}
     ports:
@@ -484,6 +523,8 @@ services:
       AWS_PROFILE: ${PROBE_PLAN_AWS_PROFILE:?set PROBE_PLAN_AWS_PROFILE in .env}
     volumes:
       - ../work-data/probe-plan:/data
+      # Public half of the egress CA only; the private key never enters a probe.
+      - ../work-data/egress-public:/run/egress-tls:ro
       # ── the two conventions that keep this file from growing a line per
       # credential ────────────────────────────────────────────────────────
       #
@@ -646,6 +687,7 @@ services:
       HOOKPROBE_WORKDIR: /data
     volumes:
       - ../work-data/probe-watch:/data
+      - ../work-data/egress-public:/run/egress-tls:ro
       # Its own secrets, not the planner's: today the Jira read credential the
       # timer's scanner also uses, and nothing else — the watch door's signing
       # key left this directory on 2026-09-30 for watch-signer, and must not
@@ -874,6 +916,7 @@ services:
       HOOKPROBE_WORKDIR: /data
     volumes:
       - ../work-data/probe-work:/data
+      - ../work-data/egress-public:/run/egress-tls:ro
       # The write credentials, and the entire security boundary of this service.
       # Its OWN directory: the planner's is read-only by construction and the
       # two must not be one mount, or "the planner is read-only" stops being

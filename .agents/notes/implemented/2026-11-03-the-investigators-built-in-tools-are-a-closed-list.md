@@ -58,6 +58,12 @@ and Monitor and ToolSearch are refused as tools that do not exist.
   fourteen and `DeferredToolPlaceholder` (the only entry marked
   `defer_loading`), no listed tool renamed away; calling the placeholder or
   `Monitor` still answers `No such tool available`. The list stays fourteen.
+- Checked at SDK 0.2.204 (CLI 2.1.357, 2026-12-26): exactly the fourteen listed
+  tools in the request — `Agent`, `Bash`, `Edit`, `Glob`, `Grep`, `Read`,
+  `Skill`, `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `WebFetch`,
+  `WebSearch`, `Write` — with nothing deferred, no placeholder and no new or
+  renamed tool. The list stays fourteen; the `tools` argument still narrows
+  the bundled CLI's surface.
 - An operator who wants a tool off the list, such as NotebookEdit or a
   scheduler, adds it in the engine. There is no setting for it, on purpose.
 - Not changed: the console's live plan still reads TodoWrite calls, which no

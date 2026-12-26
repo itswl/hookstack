@@ -25,7 +25,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl gnupg \
-        procps jq iproute2 dnsutils netcat-openbsd lsof \
+        procps jq iproute2 dnsutils netcat-openbsd lsof iptables \
     && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && apt-get purge -y gnupg \

@@ -1,0 +1,30 @@
+# Optional outbound containment for deployments that cannot use an internal
+# Docker network (see deploy/sidecars/netguard.sh, ported from the reference deployment).
+#
+#   docker compose --env-file .env \
+#     -f hookprobe/deploy/docker-compose.prod.yml \
+#     -f hookprobe/deploy/docker-compose.netguard.yml up -d
+#
+# This override runs the probe as root only long enough for netguard.sh to
+# install a default-deny OUTPUT chain, verify that direct egress fails, then
+# drop NET_ADMIN/SETPCAP and re-exec `python -m hookprobe` as the `hookprobe`
+# user. It needs the `iptables` package in the image (hookprobe/Dockerfile
+# installs it) and the capabilities listed below. The base compose's
+# cap_drop: [ALL] stays in force; only these four capabilities are added, and
+# two of them are dropped again before the service starts.
+services:
+  hookprobe:
+    user: root
+    cap_add: [NET_ADMIN, SETPCAP, SETUID, SETGID]
+    entrypoint: ["/usr/local/bin/netguard.sh"]
+    command: ["python", "-m", "hookprobe"]
+    volumes:
+      - ../../deploy/sidecars/netguard.sh:/usr/local/bin/netguard.sh:ro
+      # Public CA from scripts/egress-tls.py; netguard.sh installs it into the
+      # system trust store when present, so TLS clients honour the proxy's CA.
+      - ../../work-data/egress-public:/run/netguard-egress:ro
+    environment:
+      NETGUARD_PROXY_HOST: egress-proxy
+      NETGUARD_PROXY_PORTS: "8888"
+      NETGUARD_USER: hookprobe
+      NETGUARD_CA_SRC: /run/netguard-egress/ca.crt

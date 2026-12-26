@@ -248,6 +248,20 @@ An internal network answers no published port, so the three consoles moved to
 Since 2026-10-06 the proxy, the gate and the ingress run in one container,
 `doors` (`deploy/sidecars/doors.py`), that keeps the three names as aliases.
 
+**Whose credential at that address, since 2026-12-26.** The allowlist bounded
+where a probe could connect; a listed host still accepted anyone's key. Borrowed
+from the reference deployment, `scripts/egress-tls.py` generates a CA (name-constrained to
+`amazonaws.com` and the API-key hosts) and hash/ID allowlists from `.env`, the
+work AWS credentials and the kubeconfigs. With `EGRESS_INSPECT_DIR=/run/egress-tls`
+and `EGRESS_CA_CERT=/run/egress-tls/ca.crt` in `.env`, `doors` terminates TLS on
+AWS, EKS and those API-key hosts and refuses a foreign credential, a non-read
+k8s/AWS request or a Secret value read. Independently of that switch, every
+non-peer 443 tunnel must present the SNI of the host it dialled. The probes
+mount only `work-data/egress-public/`.
+After changing a key, rerun the script and recreate `doors` and the probes;
+the script also points the work kubeconfigs and AWS configs at the new CA.
+Without the variable the proxy keeps its allowlist-only tunnel.
+
 **The watcher's signature moved out of its reach, the same day.**
 `post_watch_signal.py` signs from a file, which is right on the operator's
 laptop and upside down inside `probe-watch`: the process deciding what to post

@@ -194,6 +194,25 @@ def unreachable_vars(env: dict[str, str], texts: list[str]) -> list[str]:
     return sorted(name for name, value in env.items() if value and OURS.match(name) and name not in joined)
 
 
+def egress_problems(root: Path, env: dict[str, str]) -> list[str]:
+    """When inspection is switched on, its generated files must exist host-side."""
+    if not str(env.get("EGRESS_INSPECT_DIR") or "").strip():
+        return []
+    explicit = str(env.get("EGRESS_TLS_HOST_DIR") or "").strip()
+    if explicit:
+        candidates = [Path(explicit)]
+    else:
+        candidates = [root / "probe-data" / "egress-tls", root / "work-data" / "egress-tls"]
+    wanted = ("ca.crt", "ca.key", "aws-key-ids", "api-keys.sha256", "key-hosts", "lark-webhooks.sha256")
+    if not any(all((c / name).is_file() for name in wanted) for c in candidates):
+        return [
+            "EGRESS_INSPECT_DIR is set but no generated egress-tls directory with "
+            f"{', '.join(wanted)} exists (looked in {', '.join(str(c) for c in candidates)}) — "
+            "run scripts/egress-tls.py first"
+        ]
+    return []
+
+
 def main(argv: list[str]) -> int:
     root = Path(argv[1]) if len(argv) > 1 else Path.cwd()
     env = load_env(root / ".env")
@@ -204,6 +223,7 @@ def main(argv: list[str]) -> int:
         "hookprobe/deploy/docker-compose.prod.yml",
     ):
         problems += check_compose(root / compose, env, allow)
+    problems += egress_problems(root, env)
     if problems:
         print(
             "deploy preflight: REFUSING — this .env would bring up an unsigned or unauthenticated hop:",
@@ -233,6 +253,13 @@ def main(argv: list[str]) -> int:
         )
         for name in stranded:
             print(f"    {name}")
+    provider = any(env.get(name) for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"))
+    if provider and not str(env.get("EGRESS_INSPECT_DIR") or "").strip():
+        print(
+            "  WARNING: a model credential is set but EGRESS_INSPECT_DIR is empty — the egress allowlist "
+            "bounds WHERE, not WHOSE key; run scripts/egress-tls.py and enable credential inspection "
+            "(docs/agent-deploy.md)"
+        )
     return 0
 
 

@@ -21,9 +21,11 @@ Exit 0 when every MUST check passes (warnings allowed), 1 when one does not.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
+import shutil
 import sys
 import urllib.error
 import urllib.request
@@ -154,6 +156,75 @@ def file_checks(env: dict[str, str], config_text: str, env_file: Path) -> list[C
             "set it to the browser-reachable address (a tailnet https URL for the phone)" if not ok else "",
         )
     )
+
+    inspect = str(env.get("EGRESS_INSPECT_DIR") or "").strip()
+    has_provider = _nonempty(env, "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")[0]
+    has_lark = _nonempty(env, "LARK_WATCH_WEBHOOK", "LARK_PLAN_WEBHOOK")[0]
+    if inspect:
+        explicit = str(env.get("EGRESS_TLS_HOST_DIR") or "").strip()
+        if explicit:
+            data_dir = Path(explicit)
+            if not data_dir.is_absolute():
+                data_dir = ROOT / data_dir
+        elif (ROOT / "probe-data" / "egress-tls").is_dir() and not (ROOT / "work-data" / "egress-tls").is_dir():
+            data_dir = ROOT / "probe-data"
+        else:
+            data_dir = ROOT / "work-data"
+        tls_dir = data_dir / "egress-tls"
+        required = ("ca.crt", "ca.key", "aws-key-ids", "api-keys.sha256", "key-hosts", "lark-webhooks.sha256")
+        missing = [name for name in required if not (tls_dir / name).is_file()]
+        openssl_ok = shutil.which("openssl") is not None
+        level = MUST if missing or not openssl_ok else OK
+        detail = f"on ({inspect}); generated dir {tls_dir}"
+        if missing:
+            detail += f"; missing {', '.join(missing)}"
+        if not openssl_ok:
+            detail += "; openssl not on PATH"
+        checks.append(
+            Check(
+                level,
+                "egress TLS inspection",
+                detail,
+                "run `python3 scripts/egress-tls.py` (and recreate doors + probes); with EGRESS_INSPECT_DIR "
+                "set, doors refuses to start without these files"
+                if level != OK
+                else "",
+            )
+        )
+        public_ca = data_dir / "egress-public" / "ca.crt"
+        ca_ok = str(env.get("EGRESS_CA_CERT") or "").strip() == "/run/egress-tls/ca.crt" and public_ca.is_file()
+        checks.append(
+            Check(
+                OK if ca_ok else SHOULD,
+                "egress CA trust",
+                "EGRESS_CA_CERT points at the generated public CA"
+                if ca_ok
+                else "EGRESS_CA_CERT is unset or public CA missing",
+                "set EGRESS_CA_CERT=/run/egress-tls/ca.crt in .env and recreate the probes" if not ca_ok else "",
+            )
+        )
+        hashes = 0
+        with contextlib.suppress(OSError):
+            hashes = len((tls_dir / "api-keys.sha256").read_text(encoding="utf-8").split())
+        if has_provider and hashes == 0:
+            checks.append(
+                Check(
+                    SHOULD,
+                    "egress API key hashes",
+                    "api-keys.sha256 is empty while a model credential is set; inspected host requests will be refused",
+                    "rerun scripts/egress-tls.py after setting the provider key in .env",
+                )
+            )
+    elif has_provider or has_lark:
+        checks.append(
+            Check(
+                SHOULD,
+                "egress TLS inspection",
+                "EGRESS_INSPECT_DIR is empty; the allowlist bounds WHERE but accepts another deployment's key",
+                "python3 scripts/egress-tls.py, then set EGRESS_INSPECT_DIR=/run/egress-tls and "
+                "EGRESS_CA_CERT=/run/egress-tls/ca.crt in .env and recreate doors + the probes",
+            )
+        )
 
     allow = str(env.get("HOOKPROBE_REMEDIATION_ALLOWLIST") or "").strip()
     if not allow:

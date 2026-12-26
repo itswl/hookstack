@@ -9,13 +9,13 @@ CacheControl==0.15.0
 certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.3
-claude-agent-sdk==0.2.193
+claude-agent-sdk==0.2.204
 click==8.5.1
 coverage==7.17.5
 cryptography==50.0.2
 cyclonedx-python-lib==11.13.0
 defusedxml==0.7.1
-fastapi==0.168.3
+fastapi==0.168.4
 filelock==4.3.1
 h11==0.16.0
 httpcore==1.0.9

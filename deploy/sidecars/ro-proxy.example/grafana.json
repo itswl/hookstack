@@ -1,0 +1,15 @@
+{
+  "_comment": "Grafana read-only API paths. Update upstream to your Grafana base URL; use a Viewer token in upstream-authorization.",
+  "upstream": "https://grafana.example.invalid",
+  "default_accept": "application/json",
+  "forward_headers": ["Accept"],
+  "allow": [
+    {"method": "GET", "path": "/api/health"},
+    {"method": "GET", "path": "/api/search.*"},
+    {"method": "GET", "path": "/api/dashboards/uid/.*"},
+    {"method": "GET", "path": "/api/datasources.*"},
+    {"method": "GET", "path": "/api/alertmanager/grafana/api/v2/.*"},
+    {"method": "GET", "path": "/api/prometheus/grafana/api/v1/.*"}
+  ],
+  "max_request_body": 0
+}

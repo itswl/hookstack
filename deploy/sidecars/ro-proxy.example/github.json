@@ -1,0 +1,9 @@
+{
+  "_comment": "GitHub REST API GET has no side effects; GraphQL (POST /graphql) and all writes are refused.",
+  "upstream": "https://api.github.com",
+  "default_accept": "application/vnd.github+json",
+  "forward_headers": ["Accept", "X-GitHub-Api-Version", "If-None-Match", "If-Modified-Since"],
+  "allow": [{"method": "GET", "path": "/.*"}],
+  "max_request_body": 0,
+  "startup_check": "/rate_limit"
+}

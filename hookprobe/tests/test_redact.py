@@ -43,6 +43,20 @@ def test_the_shapes_that_carry_a_secret_are_masked() -> None:
             "curl https://discord.com/api/webhooks/1234567890123/FAKE-DISCORD-TOKEN-FOR-A-TEST",
             "FAKE-DISCORD-TOKEN-FOR-A-TEST",
         ),
+        # Lark long-connection URL parameters and a Telegram bot token, the two
+        # the reference deployment's redaction plugin added and this file lacked.
+        (
+            "curl 'wss://open.larksuite.com/ws?access_key=FAKEACCESSKEY1234567890&ticket=FAKETICKET-1234567890'",
+            "FAKEACCESSKEY1234567890",
+        ),
+        (
+            "curl 'wss://open.larksuite.com/ws?access_key=FAKEACCESSKEY1234567890&ticket=FAKETICKET-1234567890'",
+            "FAKETICKET-1234567890",
+        ),
+        (
+            "curl https://api.telegram.org/bot1234567890:FAKE-TELEGRAM-TOKEN-FOR-A-TEST-ONLY/getMe",
+            "FAKE-TELEGRAM-TOKEN-FOR-A-TEST-ONLY",
+        ),
     ]
     for command, secret in cases:
         masked = _tool_detail({"command": command})

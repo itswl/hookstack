@@ -214,6 +214,13 @@ def main() -> int:
 
     for problem in problems:
         print(f"  FAIL  {problem}")
+        # Also emit a GitHub Actions annotation so the check-run API names the
+        # file and line without needing the job log (which needs auth to read).
+        located = re.match(r"^(.+?):(\d+): (.+)$", problem)
+        if located:
+            print(f"::error file={located.group(1)},line={located.group(2)}::{located.group(3)}")
+        else:
+            print(f"::error::{problem}")
     if problems:
         print(f"\n{len(problems)} estate identifier(s) in a public repository")
         return 1

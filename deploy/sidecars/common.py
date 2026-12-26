@@ -24,6 +24,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import select
 import socket
 import socketserver
@@ -68,9 +69,27 @@ class Ledger:
     watcher down with it.
     """
 
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str, max_bytes: int | None = None, backups: int | None = None) -> None:
         self.path = Path(path) if path else None
+        # A container can run for months; an unbounded refusal ledger is a disk
+        # risk nobody watches. Rotate in place before a line would cross the cap.
+        self.max_bytes = max_bytes if max_bytes is not None else 10 * 1024 * 1024
+        self.backups = max(0, backups if backups is not None else 3)
         self._lock = threading.Lock()
+
+    def _rotate(self) -> None:
+        assert self.path is not None
+        if self.backups == 0:
+            self.path.unlink(missing_ok=True)
+            return
+        oldest = self.path.with_name(f"{self.path.name}.{self.backups}")
+        oldest.unlink(missing_ok=True)
+        for index in range(self.backups - 1, 0, -1):
+            source = self.path.with_name(f"{self.path.name}.{index}")
+            if source.exists():
+                os.replace(source, self.path.with_name(f"{self.path.name}.{index + 1}"))
+        if self.path.exists():
+            os.replace(self.path, self.path.with_name(f"{self.path.name}.1"))
 
     def write(self, **fields: Any) -> None:
         if self.path is None:
@@ -79,6 +98,12 @@ class Ledger:
         try:
             with self._lock:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    size = self.path.stat().st_size
+                except OSError:
+                    size = 0
+                if self.max_bytes > 0 and size > 0 and size + len(line.encode("utf-8")) + 1 > self.max_bytes:
+                    self._rotate()
                 with self.path.open("a", encoding="utf-8") as handle:
                     handle.write(line + "\n")
         except OSError as exc:  # noqa: BLE001 — never fail a call because the ledger cannot be written

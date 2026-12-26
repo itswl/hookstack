@@ -257,6 +257,20 @@ MUTATIONS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
         '    ran = [c for c in checks if c["held"] is True]',
         ("tests/test_selftest.py",),
     ),
+    (
+        "the egress proxy accepts any API key",
+        "deploy/sidecars/tls_gate.py",
+        '    return hashlib.sha256(secret.encode("latin-1")).hexdigest() in hashes',
+        "    return True",
+        ("../deploy/sidecars/tests/test_tls_gate.py",),
+    ),
+    (
+        "the egress proxy accepts any Lark webhook token",
+        "deploy/sidecars/tls_gate.py",
+        "        if not known(match.group(1), tokens):",
+        "        if False:",
+        ("../deploy/sidecars/tests/test_tls_gate.py",),
+    ),
 )
 
 

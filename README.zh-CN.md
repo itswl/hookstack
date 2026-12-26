@@ -31,6 +31,7 @@ agent 也可以握住控制权：一个令牌，一扇门，每一个动作都�
   演示会跑完整条闭环：告警被判定，一次录好的调查经过真实的只读门回放，报告变成卡片，按下批准后跑两条允许清单里的命令，告警恢复。[docs/quickstart.md](docs/quickstart.md)
   里有其余内容 —— 换成真实模型、三块看板、半天的路径。
 - **十分钟，让 agent 上控制台：**[docs/agents.md](docs/agents.md) —— 先在影子档位建一个 agent，读它本来会做什么，再放开一项权限。这扇门从 0.12.0 起就在发布的快速上手版本里；从源码 `docker compose up` 启动同样有它。
+- **给负责部署的 agent：**[docs/zh/agent-deploy.md](docs/zh/agent-deploy.md)（英文：[docs/agent-deploy.md](docs/agent-deploy.md)）—— 一步步的部署与使用教程：该问什么、密钥放哪、出站 TLS 凭据检查、只读代理、netguard、验证和日常运维。
 - **半天，真上：**[STACK.md](STACK.md) 从源码一步步跑起四个服务；[docs/containment.md](docs/containment.md) 是指向真实集群**之前**要读的边界地图。
 - **完整功能清单：**[docs/what-you-get.md](docs/what-you-get.md)（英文）。
 
@@ -60,6 +61,7 @@ agent ──► hookstack :8400 ──► 每个服务自己的门，一次一�
 
 - [docs/quickstart.md](docs/quickstart.md)：应该从这里读的第一页
 - [docs/agents.md](docs/agents.md)：agent 与人 —— agent 上控制台，人保留最后一句话
+- [docs/zh/agent-deploy.md](docs/zh/agent-deploy.md)：给 agent 的部署与使用教程
 - [docs/what-you-get.md](docs/what-you-get.md)：完整功能清单
 - [OVERVIEW.md](OVERVIEW.md)：完整介绍，含全部截图
 - [STACK.md](STACK.md)：在本地一步步跑起整个栈

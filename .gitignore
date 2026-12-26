@@ -48,6 +48,10 @@ hookjudge/eval/results/
 # `git add -A` will stage one.
 .estate-identifiers
 .estate-identifiers.bak*
+# Local private terms for scripts/check-private.py (company, people, domains,
+# accounts — one per line). The example stays tracked; the real list never is.
+.private-terms
+.private-terms.bak*
 
 # Operator files the production compose mounts read-only into the investigator
 # (hookprobe/deploy/operator/): the decline list names real alert families.

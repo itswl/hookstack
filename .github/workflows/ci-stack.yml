@@ -167,10 +167,10 @@ jobs:
       - name: the sidecars, the watch wrapper and the bridge pass their tests
         run: |
           pip install "$(grep -E '^pytest==' hookrelay/requirements.lock)" "$(grep -E '^ruff==' hookrelay/requirements.txt)"
-          python3 -m compileall -q deploy/sidecars deploy/watch
-          ruff check deploy/sidecars deploy/watch
-          ruff format --check deploy/sidecars deploy/watch
-          python3 -m pytest -q deploy/sidecars/tests deploy/watch/tests
+          python3 -m compileall -q deploy/sidecars deploy/watch skills/weekly-review
+          ruff check deploy/sidecars deploy/watch skills/weekly-review
+          ruff format --check deploy/sidecars deploy/watch skills/weekly-review
+          python3 -m pytest -q deploy/sidecars/tests deploy/watch/tests skills/weekly-review/tests
           python3 -m pytest -q deploy/lark-bridge/tests
 
   stack:

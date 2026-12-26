@@ -103,3 +103,11 @@ Run `bash scripts/gate.sh` as its own step and READ the verdict before any
 commit or push. Never chain it: `&&` reads exit codes rather than reports, and a
 pipeline's exit code is its LAST command's. Both mistakes shipped a red gate to
 production, a week apart.
+
+Before committing private deployment work, also run
+`python3 scripts/check-private.py` (or install it once with
+`ln -s ../../scripts/check-private.py .git/hooks/pre-commit`). It checks
+`.private-terms` (git-ignored, format in `.private-terms.example`), credential
+shapes and `.env` values without printing matches. Deploying and operating a
+deployment as an agent has its own runbook: [docs/agent-deploy.md](docs/agent-deploy.md)
+(中文: [docs/zh/agent-deploy.md](docs/zh/agent-deploy.md)).

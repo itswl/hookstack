@@ -165,11 +165,11 @@ step_bridge "the sidecars and the watch wrapper parse, lint and hold their lists
 # proxy, the MCP gate, the watch signer, the console ingress. deploy/watch is
 # the scanner and the wrapper the watcher runs; its tests cover the one
 # decision the wrapper makes.
-python3 -m compileall -q deploy/sidecars deploy/watch
-hookrelay/.venv/bin/python -m ruff check deploy/sidecars deploy/watch
-hookrelay/.venv/bin/python -m ruff format --check deploy/sidecars deploy/watch
-hookrelay/.venv/bin/python -m pytest -q deploy/sidecars/tests deploy/watch/tests
-echo "sidecars + watch wrapper: OK"
+python3 -m compileall -q deploy/sidecars deploy/watch skills/weekly-review
+hookrelay/.venv/bin/python -m ruff check deploy/sidecars deploy/watch skills/weekly-review
+hookrelay/.venv/bin/python -m ruff format --check deploy/sidecars deploy/watch skills/weekly-review
+hookrelay/.venv/bin/python -m pytest -q deploy/sidecars/tests deploy/watch/tests skills/weekly-review/tests
+echo "sidecars + watch wrapper + weekly-review: OK"
 
 step_bridge "the lark bridge parses and lints"
 python3 -m compileall -q deploy/lark-bridge

@@ -19,6 +19,13 @@ and silently destroys uncommitted edits — twice.
 
 ## Deploying
 
+Deploying or operating a deployment as an agent: follow
+[docs/agent-deploy.md](docs/agent-deploy.md) (中文: [docs/zh/agent-deploy.md](docs/zh/agent-deploy.md)).
+Before any commit, `python3 scripts/check-private.py` checks tracked and untracked
+files against `.private-terms` (git-ignored; `.example` has the format) and
+credential shapes; install it as `.git/hooks/pre-commit` with
+`ln -s ../../scripts/check-private.py .git/hooks/pre-commit`.
+
 There is no deploy host since 2026-09-23: the production alert deployment was
 retired, and its host runs only the alerting platform now
 ([docs/deployments.md](docs/deployments.md)). The one running deployment is the

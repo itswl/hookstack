@@ -1,0 +1,7 @@
+# Copy to .private-terms (git-ignored) and list your own private words, one per
+# line: company names, people, internal hostnames/domains, account names.
+# scripts/check-private.py checks tracked and untracked-by-git files against
+# these, case-insensitively, and never prints a matched value. Lines starting
+# with # are comments.
+acme-internal.example
+jane.doe@example.invalid

@@ -1,0 +1,16 @@
+{
+  "_comment": "Jira read paths. Keep the patterns narrow for your site and project keys; update upstream to https://<site>.atlassian.net.",
+  "upstream": "https://jira.example.invalid",
+  "default_accept": "application/json",
+  "forward_headers": ["Accept"],
+  "allow": [
+    {"method": "GET", "path": "/rest/api/3/myself"},
+    {"method": "GET", "path": "/rest/api/3/search.*"},
+    {"method": "GET", "path": "/rest/api/3/issue/[A-Z][A-Z0-9_-]+-[0-9]+.*"},
+    {"method": "GET", "path": "/rest/api/3/issue/[A-Z][A-Z0-9_-]+-[0-9]+/comment.*"},
+    {"method": "GET", "path": "/rest/api/3/project.*"},
+    {"method": "POST", "path": "/rest/api/3/search"}
+  ],
+  "max_request_body": 65536,
+  "startup_check": "/rest/api/3/myself"
+}

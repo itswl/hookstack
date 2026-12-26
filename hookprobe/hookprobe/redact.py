@@ -123,6 +123,13 @@ _PREFIXED: tuple[re.Pattern[str], ...] = (
     re.compile(r"(oapi\.dingtalk\.com/robot/send\?access_token=)[A-Za-z0-9]{20,}"),
     re.compile(r"(qyapi\.weixin\.qq\.com/cgi-bin/webhook/send\?key=)[A-Za-z0-9-]{20,}"),
     re.compile(r"(discord(?:app)?\.com/api/webhooks/[0-9]{10,}/)[A-Za-z0-9_-]{20,}"),
+    # Lark long-connection addresses carry these in the query string, and the
+    # SDK prints the whole URL on reconnect. The prefix stays so the line still
+    # says what kind of credential leaked.
+    re.compile(r"(?<![A-Za-z0-9_])(access_key=)[A-Za-z0-9]{16,}"),
+    re.compile(r"(?<![A-Za-z0-9_])(ticket=)[A-Za-z0-9-]{16,}"),
+    # Telegram bot tokens are `bot<id>:<secret>` in paths, or bare in configs.
+    re.compile(r"(?<![A-Za-z0-9_])((?:bot)?[0-9]{8,10}:)[A-Za-z0-9_-]{30,}"),
 )
 
 # Every rule keeps its leading groups and drops the last thing it matched, which

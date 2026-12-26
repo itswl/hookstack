@@ -253,6 +253,45 @@ instead of what broke it. `level` remains the only thing with teeth — the
 investigator funds `critical`/`high` and declines the rest itself, so a signal
 worth telling somebody about but not worth investigating is simply `low`.
 
+## Hardening the work deployment
+
+The demo above needs none of this. The real `work` deployment
+(`deploy/docker-compose.work.yml`) has four extra layers borrowed from
+an earlier reference deployment; `docs/agent-deploy.md` is the step-by-step runbook for an agent or a
+person, and `scripts/doctor.py` checks the result.
+
+```bash
+# 1. credential-bound TLS at the egress proxy: only this deployment's AWS/EKS
+#    keys, API keys and Lark webhook tokens pass an allowlisted host
+python3 scripts/egress-tls.py --env-file .env
+#    add to .env, then recreate doors + the three probes:
+#      EGRESS_INSPECT_DIR=/run/egress-tls
+#      EGRESS_CA_CERT=/run/egress-tls/ca.crt
+
+# 2. read-only proxy: real GitHub/Jira/Grafana credentials stay in doors;
+#    probes call <name>-proxy:8091 with a per-upstream proxy token
+python3 scripts/ro-proxy-init.py github --auth-env GITHUB_RO_AUTH
+
+# 3. refusals reach the operator's alarm bot (same URL as HOOKPROBE_ALARM_URL)
+#    EGRESS_ALARM_URL=... in .env; ledgers rotate at EGRESS_LEDGER_MAX_BYTES
+python3 scripts/audit_egress.py --tail 10
+
+# 4. weekly review (read-only) and a pre-commit guard for private terms
+python3 skills/weekly-review/collect.py --from 2026-12-01T00:00:00+08:00
+ln -s ../../scripts/check-private.py .git/hooks/pre-commit
+```
+
+For the `prod` compose (which does not use an internal network), the optional
+`hookprobe/deploy/docker-compose.netguard.yml` override installs a default-deny
+OUTPUT chain in the container, verifies direct egress is blocked, then drops
+`NET_ADMIN`/`SETPCAP` and root before the probe starts:
+
+```bash
+docker compose --env-file .env \
+  -f hookprobe/deploy/docker-compose.prod.yml \
+  -f hookprobe/deploy/docker-compose.netguard.yml up -d --build
+```
+
 ## Down
 
 ```bash
