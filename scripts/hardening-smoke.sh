@@ -9,7 +9,7 @@
 # to an inspected host refused, ro-proxy token auth, and the ledger lines.
 #
 #   bash scripts/hardening-smoke.sh
-set -euo pipefail
+set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 # This script talks only to loopback; clear any ambient proxy settings so curl
 # and docker pull choices do not leak into the assertions.
@@ -28,15 +28,24 @@ cleanup() {
 }
 trap cleanup EXIT
 
-fail() {
+report_failure() {
   local msg logs
-  msg=$(printf '%s' "$1" | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-1200)
-  logs=$(docker logs "$NAME" 2>&1 | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-3000)
-  printf 'HARDENING RED — %s\n' "$1" >&2
+  msg=$(printf '%s' "$1" 2>/dev/null | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-1200 || true)
+  logs=$( (docker logs "$NAME" 2>&1 || true) | tail -30 | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-2500 || true)
+  printf 'HARDENING RED — %s\n' "$msg" >&2
   echo "::error file=scripts/hardening-smoke.sh,line=1::HARDENING RED — ${msg} || logs: ${logs}"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '### HARDENING RED\n\n%s\n\n```\n%s\n```\n' "$msg" "$logs" >> "$GITHUB_STEP_SUMMARY" || true
+  fi
+}
+
+fail() {
+  report_failure "$1"
   docker logs "$NAME" >&2 || true
   exit 1
 }
+
+trap 'rc=$?; report_failure "command failed at line ${LINENO} (exit ${rc})"; exit ${rc}' ERR
 
 mkdir -p "$TMP/data" "$TMP/ledger" "$TMP/data/ro-proxy/config" "$TMP/data/ro-proxy/creds/github-proxy"
 printf '%s\n' \
