@@ -55,17 +55,37 @@ JSON
 printf 'smoke-client-token\n' > "$TMP/data/ro-proxy/creds/github-proxy/client-token"
 printf 'Bearer smoke-upstream-token\n' > "$TMP/data/ro-proxy/creds/github-proxy/upstream-authorization"
 
+# A loopback TCP listener stands in for the inspected hosts' upstream: the TLS
+# gate refuses a foreign credential before opening TLS upstream, so this never
+# needs the internet or real DNS. The smoke uses port 8443 so the listener can
+# bind without root and the test proves Host-with-port matching too.
+cat > "$TMP/listen.py" <<'PY'
+import socket
+import threading
+
+listener = socket.socket()
+listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+listener.bind(("127.0.0.1", 8443))
+listener.listen(64)
+while True:
+    conn, _ = listener.accept()
+    threading.Thread(target=conn.close, daemon=True).start()
+PY
+
 docker run -d --name "$NAME" --read-only --tmpfs /tmp \
   -v "$PWD/deploy/sidecars:/app:ro" \
   -v "$TMP/data/egress-tls:/run/egress-tls:ro" \
   -v "$TMP/data/ro-proxy:/ro-proxy:ro" \
   -v "$TMP/ledger:/data" \
+  -v "$TMP/listen.py:/listen.py:ro" \
+  --add-host api.anthropic.com:127.0.0.1 \
+  --add-host open.larksuite.com:127.0.0.1 \
   -p 127.0.0.1:18888:18888 -p 127.0.0.1:18091:8091 \
   -e PYTHONDONTWRITEBYTECODE=1 \
   -e EGRESS_PORT=18888 \
   -e EGRESS_ALLOW=api.anthropic.com,open.larksuite.com \
-  -e EGRESS_INTERNAL= \
-  -e EGRESS_PORTS=443 \
+  -e EGRESS_INTERNAL=api.anthropic.com,open.larksuite.com \
+  -e EGRESS_PORTS=443,8443 \
   -e EGRESS_LEDGER=/data/egress.jsonl \
   -e EGRESS_INSPECT_DIR=/run/egress-tls \
   -e EGRESS_TMP_DIR=/data/egress-tmp \
@@ -79,7 +99,7 @@ docker run -d --name "$NAME" --read-only --tmpfs /tmp \
   -e ROPROXY_CREDS_ROOT=/ro-proxy/creds \
   -e ROPROXY_LEDGER_DIR=/data/ro-proxy \
   -e INGRESS_FORWARD=18092:127.0.0.1:1 \
-  python:3.15-slim python3 -u /app/doors.py >/dev/null
+  python:3.15-slim sh -c 'python3 /listen.py & exec python3 -u /app/doors.py' >/dev/null
 
 ready=""
 for _ in $(seq 1 30); do
@@ -99,12 +119,12 @@ body=$(curl -s -x http://127.0.0.1:18888 --max-time 10 -w '\n%{http_code}' http:
 [ "$(printf '%s\n' "$body" | tail -1)" = "403" ] || fail "plain HTTP to inspected host was not refused: $body"
 
 body=$(curl -sk -x http://127.0.0.1:18888 --max-time 15 -w '\n%{http_code}' \
-  https://api.anthropic.com/v1/models -H 'x-api-key: foreign-smoke-key' || true)
+  https://api.anthropic.com:8443/v1/models -H 'x-api-key: foreign-smoke-key' || true)
 [ "$(printf '%s\n' "$body" | tail -1)" = "403" ] || fail "foreign provider key answered: $body"
 printf '%s' "$body" | grep -q 'foreign_credential' || fail "foreign provider key was not named foreign_credential: $body"
 
 body=$(curl -sk -x http://127.0.0.1:18888 --max-time 15 -X POST -H 'content-type: application/json' -d '{}' \
-  -w '\n%{http_code}' https://open.larksuite.com/open-apis/bot/v2/hook/FAKE-foreign-smoke-token-123 || true)
+  -w '\n%{http_code}' https://open.larksuite.com:8443/open-apis/bot/v2/hook/FAKE-foreign-smoke-token-123 || true)
 [ "$(printf '%s\n' "$body" | tail -1)" = "403" ] || fail "foreign Lark webhook answered: $body"
 printf '%s' "$body" | grep -q 'foreign_credential' || fail "foreign Lark webhook was not named foreign_credential: $body"
 
